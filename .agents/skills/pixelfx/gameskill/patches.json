@@ -1,0 +1,8 @@
+[
+  {
+    "file": "SKILL.md",
+    "find": "## Before anything\n",
+    "replace": "## Before anything\n\n> GameSkill install: the pixelfx library (`src/`, `tools/`, `docs/`, `package.json`) ships in `upstream-support/` next to this file. Use that folder as the pixelfx checkout (run the commands below from inside it, or copy it next to the project) instead of cloning.\n",
+    "why": "Step 1 tells the agent to git clone the repository, but GameSkill installs only from gameskill.dev. The ZIP ships the library and tools unchanged in pixelfx/upstream-support/; this added note says to use that folder as the checkout."
+  }
+]

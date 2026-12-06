@@ -1,0 +1,8 @@
+; Engine configuration file.
+config_version=5
+
+[application]
+config/name="pixelfx sheet check (GameSkill)"
+
+[rendering]
+textures/canvas_textures/default_texture_filter=0

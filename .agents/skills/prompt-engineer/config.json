@@ -1,0 +1,25 @@
+{
+  "defaultMode": "validation",
+  "availableModes": {
+    "validation": "Analyse la demande, vérifie les règles et contradictions, rédige le prompt structuré (14 sections) et le plan d'exécution, puis attend la validation explicite de l'utilisateur avant toute modification.",
+    "auto": "Analyse la demande, améliore le prompt, consulte project-context/, planifie, délègue aux agents spécialisés, supervise l'exécution et vérifie le résultat dans le respect des autorisations et limites de sécurité Antigravity. Ne bloque que sur une contradiction ambiguë ou une action destructive."
+  },
+  "projectContextRelativePath": ".agents/project-context",
+  "projectContextFiles": [
+    "features.md",
+    "decisions-and-rules.md",
+    "changelog-and-issues.md"
+  ],
+  "overrideHints": {
+    "forceAuto": [
+      "mode auto",
+      "mode automatique",
+      "exécute directement"
+    ],
+    "forceValidation": [
+      "mode validation",
+      "valide avant d'exécuter",
+      "montre le plan d'abord"
+    ]
+  }
+}

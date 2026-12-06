@@ -1,0 +1,34 @@
+{
+  "engine": "pixelfx tools on Node 22 + Godot 4.7.2 (SpriteFrames import)",
+  "env": [
+    "pixelfx library and tools from upstream-support/ (no npm install)",
+    "Godot 4.7.2-stable headless for the sprite-sheet import"
+  ],
+  "runs": [
+    {
+      "name": "our lantern effect, the courtyard loop and Godot SpriteFrames",
+      "cwd": "examples",
+      "cmd": ["env", "GODOT={godot}", "node", "tests/run_tests.mjs"]
+    }
+  ],
+  "screenshot": {
+    "name": "screenshot",
+    "cwd": "examples",
+    "file": "screenshot.png",
+    "cmd": ["node", "tests/screenshot.mjs", "../screenshot.png"]
+  },
+  "triggers": {
+    "positive": [
+      "Make a pixel art frost nova effect sprite sheet for my mage in Godot",
+      "I need pixel art VFX: a coin pickup sparkle and a fire torch loop for my Phaser game",
+      "Export pixel effects as sprite sheets with an Aseprite JSON for Unity"
+    ],
+    "negative": [
+      "Write a save system for my RPG",
+      "Set up a multiplayer lobby in Godot"
+    ]
+  },
+  "review": {
+    "singleResponsibility": "One job: pixel-art effects as code (reuse, author, check and export them as sprite sheets). Character sprites, high-resolution VFX and game feel tuning are left to codixel, rng-vfx and game-feel."
+  }
+}
