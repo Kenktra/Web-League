@@ -1,0 +1,203 @@
+import type { Settings } from '../engine/game/types';
+
+interface SettingsProps {
+  settings: Settings;
+  onChange: (s: Settings) => void;
+  onBack: () => void;
+  onDefaults: () => void;
+}
+
+function Slider({
+  label,
+  value,
+  min,
+  max,
+  step = 1,
+  suffix = '',
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  suffix?: string;
+  onChange: (v: number) => void;
+}) {
+  const pct = ((value - min) / (max - min)) * 100;
+  return (
+    <div className="setting">
+      <label>
+        {label}
+        <span className="value">
+          {value}
+          {suffix}
+        </span>
+      </label>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        style={{ ['--fill' as string]: `${pct}%` }}
+        onChange={(e) => onChange(Number(e.target.value))}
+      />
+    </div>
+  );
+}
+
+function Toggle({ label, on, onChange }: { label: string; on: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div className="setting">
+      <label>{label}</label>
+      <div className="seg">
+        <button className={!on ? 'active' : ''} onClick={() => onChange(false)}>OFF</button>
+        <button className={on ? 'active' : ''} onClick={() => onChange(true)}>ON</button>
+      </div>
+    </div>
+  );
+}
+
+export function SettingsScreen({ settings, onChange, onBack, onDefaults }: SettingsProps) {
+  const set = (patch: Partial<Settings>) => onChange({ ...settings, ...patch });
+  return (
+    <div className="modal-screen" style={{ flexDirection: 'column', justifyContent: 'center' }}>
+      <div className="panel settings-panel">
+        <div className="panel-head">
+          <div className="panel-title">SETTINGS</div>
+          <div className="mono">SYSTEM // DISPLAY // INPUT</div>
+        </div>
+        <div className="settings-body">
+          <div className="settings-col">
+            <h4>GRAPHICS</h4>
+            <div className="setting">
+              <label>QUALITY</label>
+              <div className="seg">
+                {(['low', 'medium', 'high', 'ultra'] as const).map((q) => (
+                  <button key={q} className={settings.quality === q ? 'active' : ''} onClick={() => set({ quality: q })}>
+                    {q.slice(0, 3)}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <Toggle label="BLOOM" on={settings.bloom} onChange={(bloom) => set({ bloom })} />
+            <Toggle label="SHADOWS" on={settings.shadows} onChange={(shadows) => set({ shadows })} />
+            <Slider label="CAMERA SHAKE" value={Math.round(settings.cameraShake * 100)} min={0} max={100} suffix="%" onChange={(v) => set({ cameraShake: v / 100 })} />
+            <Slider label="FIELD OF VIEW" value={settings.fov} min={62} max={100} suffix="°" onChange={(fov) => set({ fov })} />
+            <Slider label="CAMERA DISTANCE" value={settings.cameraDistance} min={7} max={17} step={0.5} suffix="m" onChange={(cameraDistance) => set({ cameraDistance })} />
+            <h4 style={{ marginTop: 22 }}>AUDIO</h4>
+            <Slider label="MASTER VOLUME" value={Math.round(settings.volume * 100)} min={0} max={100} suffix="%" onChange={(v) => set({ volume: v / 100 })} />
+          </div>
+          <div className="settings-col">
+            <h4>GAMEPLAY</h4>
+            <Toggle label="BALL CAM DEFAULT" on={settings.ballCam} onChange={(ballCam) => set({ ballCam })} />
+            <Toggle label="INVERT AIR PITCH" on={settings.invertPitch} onChange={(invertPitch) => set({ invertPitch })} />
+            <Slider label="STEERING SENSITIVITY" value={Number(settings.sensitivity.toFixed(2))} min={0.6} max={1.6} step={0.05} suffix="×" onChange={(sensitivity) => set({ sensitivity })} />
+            <div className="setting">
+              <label>MATCH LENGTH</label>
+              <div className="seg">
+                {[120, 180, 300, 480].map((d) => (
+                  <button key={d} className={settings.duration === d ? 'active' : ''} onClick={() => set({ duration: d })}>
+                    {d / 60}M
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="setting">
+              <label>SCORE LIMIT</label>
+              <div className="seg">
+                {[0, 3, 5, 7].map((d) => (
+                  <button key={d} className={settings.scoreLimit === d ? 'active' : ''} onClick={() => set({ scoreLimit: d })}>
+                    {d === 0 ? 'OFF' : d}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <h4 style={{ marginTop: 22 }}>NOTES</h4>
+            <p className="note">
+              Changing quality rebuilds the stadium. If the frame rate drops below 45 FPS the renderer lowers its
+              resolution automatically. Bloom is only available on HIGH and ULTRA.
+            </p>
+          </div>
+        </div>
+        <div className="settings-foot">
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button className="btn ghost" onClick={onBack}>◂ BACK</button>
+            <button className="btn ghost" onClick={onDefaults}>DEFAULTS</button>
+          </div>
+          <button className="btn primary" onClick={onBack}>APPLY</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function HowToScreen({ onBack }: { onBack: () => void }) {
+  const keys: Array<[string, string[]]> = [
+    ['Accelerate', ['W', '↑']],
+    ['Reverse / brake', ['S', '↓']],
+    ['Steer', ['A', 'D']],
+    ['Jump', ['SPACE']],
+    ['Double jump / flip', ['SPACE ×2']],
+    ['Boost', ['SHIFT']],
+    ['Drift / powerslide', ['CTRL']],
+    ['Air roll', ['Q', 'E']],
+    ['Air pitch', ['W', 'S']],
+    ['Ball camera', ['C']],
+    ['Reset position', ['R']],
+    ['Pause', ['ESC']],
+  ];
+  return (
+    <div className="modal-screen">
+      <div className="panel settings-panel" style={{ width: 'min(880px, 100%)' }}>
+        <div className="panel-head">
+          <div className="panel-title">HOW TO PLAY</div>
+          <div className="mono">KEYBOARD / GAMEPAD</div>
+        </div>
+        <div className="howto-grid" style={{ gridTemplateColumns: '1fr 1fr' }}>
+          <div>
+            <div className="eyebrow" style={{ marginBottom: 8 }}>CONTROLS</div>
+            {keys.map(([label, ks]) => (
+              <div className="keyrow" key={label}>
+                <b>{label}</b>
+                <div className="keys">
+                  {ks.map((k) => (
+                    <span className="kbd" key={k}>{k}</span>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+          <div>
+            <div className="eyebrow orange" style={{ marginBottom: 8 }}>MECHANICS</div>
+            <p className="note" style={{ marginTop: 0 }}>
+              <b style={{ color: '#e9f4ff' }}>KICKOFF.</b> The ball waits at centre until the countdown hits zero. Grab
+              the big corner pads for 100 boost; the small pads give 12 and respawn fast.
+            </p>
+            <p className="note">
+              <b style={{ color: '#e9f4ff' }}>FLIP.</b> Double-jump while holding a direction to flip. A front flip hits
+              harder than a drive and sends the ball flying.
+            </p>
+            <p className="note">
+              <b style={{ color: '#e9f4ff' }}>WALLS.</b> If you are fast enough you keep your grip up the curved walls
+              and the ceiling. Boost, then steer.
+            </p>
+            <p className="note">
+              <b style={{ color: '#e9f4ff' }}>BALL CAM.</b> C toggles between the car frame and the ball frame. Use the
+              ball frame to defend and for aerials.
+            </p>
+            <p className="note">
+              <b style={{ color: '#e9f4ff' }}>BOOST.</b> Boosting past 120 km/h goes supersonic. A supersonic hit can
+              demo the other car: it respawns after three seconds.
+            </p>
+          </div>
+        </div>
+        <div className="settings-foot">
+          <div className="mono" style={{ alignSelf: 'center' }}>GAMEPAD: RT BOOST · LT BRAKE · A JUMP · B BOOST · Y BALL CAM</div>
+          <button className="btn primary" onClick={onBack}>GOT IT ▸</button>
+        </div>
+      </div>
+    </div>
+  );
+}
