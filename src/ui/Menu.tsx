@@ -12,12 +12,13 @@ interface MenuProps {
   onGarage: () => void;
   onSettings: () => void;
   onHowTo: () => void;
+  onTraining: () => void;
   onArenaPreview: (arena: ArenaId) => void;
 }
 
 const ARENA_ORDER: ArenaId[] = ['docks', 'sunset', 'cryo'];
 
-export function MainMenu({ car, arena, difficulty, duration, scoreLimit, onPlay, onGarage, onSettings, onHowTo, onArenaPreview }: MenuProps) {
+export function MainMenu({ car, arena, difficulty, duration, scoreLimit, onPlay, onGarage, onSettings, onHowTo, onTraining, onArenaPreview }: MenuProps) {
   const [setup, setSetup] = useState(false);
   const [pickArena, setPickArena] = useState<ArenaId>(arena);
   const [pickDiff, setPickDiff] = useState(difficulty);
@@ -73,6 +74,11 @@ export function MainMenu({ car, arena, difficulty, duration, scoreLimit, onPlay,
               <span className="idx">04</span>
               <span className="label">HOW TO PLAY</span>
               <span className="hint">CONTROLS</span>
+            </button>
+            <button className="menu-item" onClick={onTraining}>
+              <span className="idx">05</span>
+              <span className="label">TRAINING</span>
+              <span className="hint">PHYSICS LAB</span>
             </button>
           </nav>
         </div>

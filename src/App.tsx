@@ -6,6 +6,7 @@ import { MainMenu } from './ui/Menu';
 import { Garage } from './ui/Garage';
 import { HowToScreen, SettingsScreen } from './ui/SettingsScreen';
 import { Hud } from './ui/Hud';
+import { DebugPanel } from './ui/DebugPanel';
 import { LoadingScreen, PauseOverlay, ResultScreen } from './ui/ResultScreen';
 
 type Screen = 'menu' | 'garage' | 'settings' | 'howto' | 'playing' | 'paused' | 'result';
@@ -83,6 +84,7 @@ export default function App() {
   const [countdown, setCountdown] = useState<{ value: number | 'GO'; key: number } | null>(null);
   const [result, setResult] = useState<MatchResult | null>(null);
   const [toast, setToast] = useState<{ text: string; tone: 'info' | 'good' | 'bad'; key: number } | null>(null);
+  const [debugOpen, setDebugOpen] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const timerRef = useRef<number[]>([]);
   const lastGoalRef = useRef(0);
@@ -209,7 +211,7 @@ export default function App() {
   togglePauseRef.current = togglePause;
 
   const startMatch = useCallback(
-    (opts?: { arena?: ArenaId; difficulty?: 'rookie' | 'pro' | 'legend' }) => {
+    (opts?: { arena?: ArenaId; difficulty?: 'rookie' | 'pro' | 'legend'; training?: boolean }) => {
       const engine = engineRef.current;
       if (!engine) return;
       const chosenArena = opts?.arena ?? arena;
@@ -229,7 +231,9 @@ export default function App() {
         duration: settings.duration,
         scoreLimit: settings.scoreLimit,
         carConfig: car,
+        training: opts?.training,
       });
+      if (opts?.training) setDebugOpen(true);
       setScreen('playing');
     },
     [arena, difficulty, settings.duration, settings.scoreLimit, car]
@@ -259,6 +263,11 @@ export default function App() {
           e.preventDefault();
           setScreen('menu');
         }
+      }
+      if (e.code === 'F3') {
+        e.preventDefault();
+        setDebugOpen((v) => !v);
+        return;
       }
       if (e.code === 'Enter') {
         if (screenRef.current === 'menu') {
@@ -308,6 +317,7 @@ export default function App() {
             onGarage={() => setScreen('garage')}
             onSettings={() => setScreen('settings')}
             onHowTo={() => setScreen('howto')}
+            onTraining={() => startMatch({ training: true })}
             onArenaPreview={(a) => setArena(a)}
           />
         )}
@@ -327,6 +337,10 @@ export default function App() {
 
       {(screen === 'playing' || screen === 'paused') && (
         <Hud hud={{ ...hud, ballCam: engineRef.current?.ballCam ?? hud.ballCam }} countdown={countdown} goal={goal} onPause={togglePause} />
+      )}
+
+      {debugOpen && (screen === 'playing' || screen === 'paused') && (
+        <DebugPanel engine={engineRef.current} onClose={() => setDebugOpen(false)} />
       )}
 
       {toast && (

@@ -56,6 +56,10 @@ src/
 
 Le stade visuel et la collision partagent la même forme : une boîte arrondie analytique. Les modèles de voiture sont loftés depuis des profils de carrosserie, pas des cubes.
 
+## Entraînement et laboratoire physique
+
+Le menu `TRAINING` lance l'arène sans bot ni chrono : le ballon revient au centre après chaque but et la touche `R` recentre voiture et ballon. Le panneau `PHYSICS LAB` s'ouvre automatiquement (touche `F3`) : vitesse, boost, état sol/mur/air, sauts, flip, dodge, vitesse angulaire, contacts des quatre roues, ballon, et un banc de tests déterministes (`RUN TESTS`, 15 vérifications : accélération, freinage, boost, sauts, flip, speed flip, powerslide, air roll, flip reset, impact, dribble sur le toit, repos du ballon et de la voiture, montée au mur).
+
 ## Contrôles de développement
 
 `window.__PL__` expose le moteur (`matchRef`, `cameraRig`, `renderInfo`) pour inspecter une partie depuis la console.

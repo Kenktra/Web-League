@@ -560,6 +560,26 @@ export class GameEngine {
         case 'flip':
           this.audio.flip();
           break;
+        case 'speedFlip':
+          this.audio.flip();
+          this.cameraRig.addShake(0.08);
+          break;
+        case 'flipReset': {
+          this.audio.pickup(true);
+          this.fx.hitBurst(ev.position, new THREE.Color('#00e5ff'), 0.7, 20);
+          this.cameraRig.addShake(0.07);
+          const now = this.elapsed;
+          if (now - this.lastFlipResetToast > 1.2) {
+            this.lastFlipResetToast = now;
+            this.onEvent({ type: 'toast', text: 'FLIP RESET', tone: 'good' });
+          }
+          break;
+        }
+        case 'pinch':
+          this.audio.ballHit(1);
+          this.fx.hitBurst(ev.position, new THREE.Color('#ffb800'), Math.min(1, ev.power), 22);
+          this.cameraRig.addShake(ev.power * 0.35);
+          break;
         case 'save':
           this.audio.save();
           this.onEvent({ type: 'save', team: ev.team });
@@ -711,6 +731,13 @@ export class GameEngine {
             p.pos.set(0, CAR.rideHeight, p.team === 'blue' ? -24 : 24);
             p.vel.set(0, 0, 0);
             p.quat.identity();
+            p.angVel.set(0, 0, 0);
+            p.angVelLocal.set(0, 0, 0);
+            p.dodgeTime = 0;
+            p.jumpsUsed = 0;
+            p.onGround = true;
+            p.groundLock = 0;
+            if (this.match.config.training) this.match.resetBallCenter();
             this.fx.hitBurst(p.pos, new THREE.Color('#00e5ff'), 0.6, 12);
           }
           this.match.step(PHYS.step, input);
@@ -785,6 +812,41 @@ export class GameEngine {
 
   get matchRef(): MatchSim | null {
     return this.match;
+  }
+
+  private lastFlipResetToast = -10;
+
+  /** Live physics readout for the debug overlay. */
+  debugSnapshot(): Record<string, unknown> | null {
+    const m = this.match;
+    if (!m) return null;
+    const p = m.player;
+    const b = m.ball;
+    const now = p.clock;
+    return {
+      speed: +p.speed.toFixed(2),
+      kmh: Math.round(p.speed * 5.58),
+      boost: +p.boost.toFixed(1),
+      mode: p.onGround ? (p.surfaceNormal.y > 0.6 ? 'GROUND' : 'WALL') : 'AIR',
+      jumps: p.jumpsUsed,
+      canFlip: p.canFlip,
+      dodge: p.dodgeType,
+      dodgeTime: +p.dodgeTime.toFixed(2),
+      spin: +p.angVel.length().toFixed(2),
+      wheels: p.wheelTouch.map((t) => now - t < 0.12),
+      resetFlash: +p.flipResetFlash.toFixed(2),
+      powerslide: p.powerslide,
+      ballSpeed: +b.vel.length().toFixed(2),
+      ballSpin: +b.spin.length().toFixed(2),
+      ballPos: [Math.round(b.pos.x), Math.round(b.pos.y), Math.round(b.pos.z)],
+      carPos: [Math.round(p.pos.x), Math.round(p.pos.y), Math.round(p.pos.z)],
+      touches: p.stat.touches,
+      training: !!m.config.training,
+    };
+  }
+
+  resetBallToCenter(): void {
+    this.match?.resetBallCenter();
   }
 
   setBallCam(on: boolean): void {
