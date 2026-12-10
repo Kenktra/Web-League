@@ -24,7 +24,7 @@ export type MatchEvent =
   | { kind: 'go' }
   | { kind: 'overtime' }
   | { kind: 'end'; result: MatchResult }
-  | { kind: 'ballBounce'; power: number; position: Vector3; surface: 'ground' | 'wall' | 'ceiling' }
+  | { kind: 'ballBounce'; power: number; position: Vector3; surface: 'ground' | 'wall' | 'ceiling' | 'post' }
   | { kind: 'pickup'; big: boolean; team: Team; position: Vector3 }
   | { kind: 'demo'; team: Team; position: Vector3 }
   | { kind: 'jump'; team: Team; double: boolean }
@@ -33,12 +33,15 @@ export type MatchEvent =
   | { kind: 'land'; team: Team; power: number }
   | { kind: 'flipReset'; team: Team; position: Vector3 }
   | { kind: 'speedFlip'; team: Team }
+  | { kind: 'flipCancel'; team: Team; position: Vector3 }
   | { kind: 'pinch'; team: Team; position: Vector3; power: number }
   | { kind: 'touch'; team: Team; power: number };
 
 const EMPTY_INPUT: CarInput = {
   throttle: 0,
   steer: 0,
+  moveX: 0,
+  moveY: 0,
   pitch: 0,
   yaw: 0,
   roll: 0,
@@ -121,8 +124,8 @@ export class MatchSim {
     const b = this.bot;
     this.placeCar(p, KICKOFF.blue, 0, true);
     this.placeCar(b, KICKOFF.orange, Math.PI, reset);
-    p.boost = 34;
-    b.boost = 34;
+    p.boost = 33;
+    b.boost = 33;
     for (const pad of this.pads) {
       pad.active = true;
       pad.timer = 0;
@@ -157,6 +160,7 @@ export class MatchSim {
     car.angVelLocal.set(0, 0, 0);
     car.flipTime = 0;
     car.dodgeTime = 0;
+    car.dodgeTotal = 0;
     car.dodgeSpinRate = 0;
     car.dodgeType = 'none';
     car.drifting = false;

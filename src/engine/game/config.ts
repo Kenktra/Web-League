@@ -116,30 +116,34 @@ export const AI = {
   lookahead: 0.22,
 } as const;
 
-export const BOOST_PADS = {
-  small: [
-    { x: -30, z: -50 },
-    { x: 30, z: -50 },
-    { x: -30, z: 50 },
-    { x: 30, z: 50 },
-    { x: -22, z: -22 },
-    { x: 22, z: -22 },
-    { x: -22, z: 22 },
-    { x: 22, z: 22 },
-    { x: 0, z: -44 },
-    { x: 0, z: 44 },
-    { x: -38, z: 0 },
-    { x: 38, z: 0 },
-  ],
-  big: [
+/**
+ * Boost layout: 34 small pads and 6 big pads, symmetrical, like Rocket League.
+ * Small pads keep a 4 s timer, big pads 10 s (see MatchSim.updatePads).
+ */
+export const BOOST_PADS: {
+  small: { x: number; z: number }[];
+  big: { x: number; z: number }[];
+} = (() => {
+  const small: { x: number; z: number }[] = [];
+  for (const z of [-46, -30, -14, 14, 30, 46]) {
+    for (const x of [-34, -17, 17, 34]) small.push({ x, z });
+  }
+  for (const z of [-56, 56]) {
+    for (const x of [-12, 12]) small.push({ x, z });
+  }
+  for (const x of [-8, 8]) small.push({ x, z: 0 });
+  for (const z of [-22, 22]) small.push({ x: 0, z });
+  small.push({ x: -24, z: 0 }, { x: 24, z: 0 });
+  const big = [
     { x: -36, z: -56 },
     { x: 36, z: -56 },
     { x: -36, z: 56 },
     { x: 36, z: 56 },
     { x: 0, z: -60 },
     { x: 0, z: 60 },
-  ],
-} as const;
+  ];
+  return { small, big };
+})();
 
 export const KICKOFF = {
   ball: { x: 0, y: 2.46, z: 0 },

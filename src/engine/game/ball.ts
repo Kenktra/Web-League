@@ -1,6 +1,7 @@
 import { Quaternion, Vector3 } from 'three';
-import { BALL, CAR } from './config';
-import { arenaNormal, sdfArena } from './arena';
+import { ARENA, BALL, CAR } from './config';
+import { arenaNormal, isInsideGoal, sdfArena } from './arena';
+import { TUNE } from './tuning';
 import { closestPointOnCar, wheelWorldPoint } from './car';
 import type { BallState, CarState, Team } from './types';
 
@@ -17,6 +18,7 @@ const _point = new Vector3();
 const _carVel = new Vector3();
 const _cross = new Vector3();
 const _r = new Vector3();
+const _seg = new Vector3();
 
 export function createBall(x: number, y: number, z: number): BallState {
   return {
@@ -34,8 +36,47 @@ export function createBall(x: number, y: number, z: number): BallState {
 export type BallHitCallback = (data: {
   power: number;
   position: Vector3;
-  surface: 'ground' | 'wall' | 'ceiling';
+  surface: 'ground' | 'wall' | 'ceiling' | 'post';
 }) => void;
+
+/** Sphere vs. a capsule segment (goal posts and crossbar). */
+function collideCapsule(
+  ball: BallState,
+  ax: number,
+  ay: number,
+  az: number,
+  bx: number,
+  by: number,
+  bz: number,
+  radius: number,
+  onHit?: BallHitCallback
+): void {
+  _seg.set(bx - ax, by - ay, bz - az);
+  const lenSq = Math.max(1e-6, _seg.lengthSq());
+  const t = Math.min(
+    1,
+    Math.max(0, ((ball.pos.x - ax) * _seg.x + (ball.pos.y - ay) * _seg.y + (ball.pos.z - az) * _seg.z) / lenSq)
+  );
+  _closest.set(ax + _seg.x * t, ay + _seg.y * t, az + _seg.z * t);
+  _delta.copy(ball.pos).sub(_closest);
+  const dist = _delta.length();
+  const reach = ball.radius + radius;
+  if (dist >= reach) return;
+  if (dist > 1e-5) _n.copy(_delta).multiplyScalar(1 / dist);
+  else _n.set(0, 1, 0);
+  ball.pos.addScaledVector(_n, reach - dist + 0.001);
+  const vn = ball.vel.dot(_n);
+  if (vn >= 0) return;
+  const impact = -vn;
+  ball.vel.addScaledVector(_n, impact * (1 + TUNE.ballWallBounce * 1.08));
+  _t.copy(ball.vel).addScaledVector(_n, -ball.vel.dot(_n));
+  if (_t.lengthSq() > 0.01) {
+    ball.spin.addScaledVector(_axis.copy(_n).cross(_t), 0.03);
+  }
+  if (onHit && impact > 1.2) {
+    onHit({ power: Math.min(1, impact / 34), position: ball.pos.clone(), surface: 'post' });
+  }
+}
 
 /**
  * Integrates the ball and resolves it against the arena shell.
@@ -46,7 +87,7 @@ export function stepBall(ball: BallState, dt: number, onHit?: BallHitCallback): 
   const speed = ball.vel.length();
   if (speed > BALL.maxSpeed) ball.vel.multiplyScalar(BALL.maxSpeed / speed);
 
-  ball.vel.y -= BALL.gravity * dt;
+  ball.vel.y -= TUNE.ballGravity * dt;
   ball.vel.multiplyScalar(Math.max(0, 1 - BALL.drag * (0.4 + speed * 0.02) * dt));
 
   // Magnus lift from spin.
@@ -78,7 +119,7 @@ export function stepBall(ball: BallState, dt: number, onHit?: BallHitCallback): 
     if (vn < -0.9) {
       const impact = Math.min(1, -vn / 42);
       const restitution =
-        (BALL.wallRestitution + (BALL.restitution - BALL.wallRestitution) * Math.abs(_n.y)) *
+        (TUNE.ballWallBounce + (TUNE.ballBounce - TUNE.ballWallBounce) * Math.abs(_n.y)) *
         (0.75 + impact * 0.25);
       ball.vel.addScaledVector(_n, -vn * (1 + restitution));
       _t.copy(ball.vel).addScaledVector(_n, -ball.vel.dot(_n));
@@ -106,6 +147,20 @@ export function stepBall(ball: BallState, dt: number, onHit?: BallHitCallback): 
       ball.spin.lerp(_axis, Math.min(1, 6 * dt));
       ball.vel.addScaledVector(_t, -Math.min(0.5, 0.9 * dt));
     }
+  }
+
+  // Goal frame: two posts and a crossbar at each mouth, then net drag.
+  if (Math.abs(ball.pos.z) > ARENA.halfLength - 6 && Math.abs(ball.pos.x) < ARENA.goalHalfWidth + 5) {
+    const side = Math.sign(ball.pos.z) || 1;
+    const zLine = side * (ARENA.halfLength - 0.35);
+    for (const sx of [-1, 1]) {
+      collideCapsule(ball, sx * ARENA.goalHalfWidth, 0.2, zLine, sx * ARENA.goalHalfWidth, ARENA.goalHeight, zLine, 0.34, onHit);
+    }
+    collideCapsule(ball, -ARENA.goalHalfWidth, ARENA.goalHeight, zLine, ARENA.goalHalfWidth, ARENA.goalHeight, zLine, 0.3, onHit);
+  }
+  if (isInsideGoal(ball.pos) && Math.abs(ball.pos.z) > ARENA.halfLength + 0.1) {
+    ball.vel.multiplyScalar(Math.max(0, 1 - 2.2 * dt));
+    ball.spin.multiplyScalar(Math.max(0, 1 - 3.5 * dt));
   }
 }
 
@@ -227,7 +282,7 @@ export function collideBallWithCar(ball: BallState, car: CarState, out: BallCont
 
   const impact = -vn;
   const soft = impact < 2.2;
-  const restitution = soft ? BALL.carRestitutionSoft : BALL.carRestitution;
+  const restitution = soft ? BALL.carRestitutionSoft : TUNE.carBounce;
   const invBall = 1 / BALL.mass;
   const invCar = 1 / CAR.mass;
   let j = (-(1 + restitution) * vn) / (invBall + invCar);

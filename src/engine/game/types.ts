@@ -38,6 +38,19 @@ export interface ArenaTheme {
   style: 'neon' | 'sunset' | 'cryo';
 }
 
+export type BindAction = 'jump' | 'boost' | 'drift' | 'airLeft' | 'airRight' | 'ballCam' | 'reset';
+export type KeyBinds = Record<BindAction, string>;
+
+export const DEFAULT_BINDS: KeyBinds = {
+  jump: 'Space',
+  boost: 'ShiftLeft',
+  drift: 'ControlLeft',
+  airLeft: 'KeyQ',
+  airRight: 'KeyE',
+  ballCam: 'KeyC',
+  reset: 'KeyR',
+};
+
 export interface Settings {
   quality: QualityTier;
   bloom: boolean;
@@ -50,6 +63,11 @@ export interface Settings {
   invertPitch: boolean;
   volume: number;
   sensitivity: number;
+  /** Gamepad / stick response. */
+  deadzone: number;
+  steerCurve: number;
+  airSensitivity: number;
+  binds: KeyBinds;
   scoreLimit: number;
   duration: number;
 }
@@ -57,6 +75,9 @@ export interface Settings {
 export interface CarInput {
   throttle: number; // -1..1
   steer: number; // -1..1
+  /** Raw stick direction for dodges (never inverted by settings). */
+  moveX: number; // -1..1
+  moveY: number; // -1..1
   pitch: number; // -1..1
   yaw: number; // -1..1
   roll: number; // -1..1
@@ -85,6 +106,7 @@ export interface CarEvent {
     | 'doubleJump'
     | 'flip'
     | 'speedFlip'
+    | 'flipCancel'
     | 'dodge'
     | 'flipReset'
     | 'land'
@@ -131,6 +153,7 @@ export interface CarState {
   powerslide: boolean;
   /** Dodge (flip) state. */
   dodgeTime: number;
+  dodgeTotal: number;
   dodgeSpinRate: number;
   dodgeAxis: Vector3;
   dodgeDir: Vector3;

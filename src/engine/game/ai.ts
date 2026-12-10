@@ -205,6 +205,8 @@ export function botInput(
   return {
     throttle: throttleFinal,
     steer,
+    moveX: steer,
+    moveY: throttleFinal,
     pitch,
     yaw,
     roll: 0,

@@ -1,5 +1,6 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { CAR, PHYS } from './config';
+import { TUNE } from './tuning';
 import { arenaNormal, sdfArena } from './arena';
 import type { CarEvent, CarInput, CarModelId, CarState, DodgeType, Team } from './types';
 
@@ -91,6 +92,7 @@ export function createCar(
     angVel: new Vector3(),
     clock: 0,
     dodgeTime: 0,
+    dodgeTotal: 0,
     dodgeSpinRate: 0,
     dodgeAxis: new Vector3(1, 0, 0),
     dodgeDir: new Vector3(0, 0, 1),
@@ -180,51 +182,51 @@ function groundDrive(car: CarState, input: CarInput, dt: number, boostEnabled: b
 
   const boosting = boostEnabled && input.boostHeld && car.boost > 0 && input.throttle >= -0.05;
   car.boosting = boosting;
-  const cap = boosting ? CAR.maxBoostSpeed : CAR.maxDriveSpeed;
+  const cap = boosting ? TUNE.maxBoostSpeed : TUNE.maxDriveSpeed;
 
   // --- engine / brake / reverse ------------------------------------------
   if (input.throttle > 0.02) {
     if (vf < -0.3) {
-      vf = Math.min(0, vf + CAR.brakeAccel * input.throttle * dt);
+      vf = Math.min(0, vf + TUNE.brakeAccel * input.throttle * dt);
     } else if (vf < cap) {
       const t = Math.min(1, vf / cap);
-      vf += CAR.engineAccel * (1 - 0.62 * t * t) * input.throttle * dt;
+      vf += TUNE.engineAccel * (1 - 0.62 * t * t) * input.throttle * dt;
     }
   } else if (input.throttle < -0.02) {
     if (vf > 0.3) {
-      vf = Math.max(0, vf + CAR.brakeAccel * input.throttle * dt);
+      vf = Math.max(0, vf + TUNE.brakeAccel * input.throttle * dt);
     } else {
-      const revCap = CAR.maxDriveSpeed * 0.5;
-      vf = Math.max(-revCap, vf + input.throttle * CAR.reverseAccel * dt);
+      const revCap = TUNE.maxDriveSpeed * 0.5;
+      vf = Math.max(-revCap, vf + input.throttle * TUNE.reverseAccel * dt);
     }
   } else {
-    const decel = CAR.coastDrag + Math.abs(vf) * 0.2;
+    const decel = TUNE.coastDrag + Math.abs(vf) * 0.2;
     vf -= Math.sign(vf) * Math.min(Math.abs(vf), decel * dt);
   }
 
   if (boosting) {
-    if (vf < CAR.maxBoostSpeed) vf = Math.min(CAR.maxBoostSpeed, vf + CAR.boostAccel * dt);
-    const drain = CAR.boostDrain * dt;
+    if (vf < TUNE.maxBoostSpeed) vf = Math.min(TUNE.maxBoostSpeed, vf + TUNE.boostAccel * dt);
+    const drain = TUNE.boostDrain * dt;
     car.boost = Math.max(0, car.boost - drain);
     car.stat.boostUsed += drain;
   }
 
   // Over-speed from a landing or a boost decays instead of snapping.
   if (!boosting && vf > cap) vf = Math.max(cap, vf - 9 * dt);
-  vf = Math.min(vf, CAR.maxBoostSpeed);
-  vf = Math.max(vf, -CAR.maxDriveSpeed * 0.55);
+  vf = Math.min(vf, TUNE.maxBoostSpeed);
+  vf = Math.max(vf, -TUNE.maxDriveSpeed * 0.55);
 
   // --- lateral grip / powerslide -----------------------------------------
   const slide = input.driftHeld && Math.abs(vf) > 4.5;
   car.drifting = slide;
   car.powerslide = slide;
-  const grip = slide ? CAR.driftGrip : CAR.grip;
+  const grip = slide ? TUNE.driftGrip : TUNE.grip;
   vl *= Math.exp(-grip * dt);
 
   // --- steering -----------------------------------------------------------
   const ad = Math.abs(vf);
-  const speed01 = Math.min(1, ad / CAR.maxDriveSpeed);
-  let turn = CAR.steerRate - (CAR.steerRate - CAR.highSpeedSteer) * speed01;
+  const speed01 = Math.min(1, ad / TUNE.maxDriveSpeed);
+  let turn = TUNE.steerRate - (TUNE.steerRate - TUNE.highSpeedSteer) * speed01;
   if (slide) turn *= CAR.driftSteer;
   const engage = Math.min(1, 0.16 + ad / 5.5);
   const dir = vf < -0.3 ? -1 : 1;
@@ -242,8 +244,8 @@ function airControl(car: CarState, input: CarInput, dt: number, boostEnabled: bo
   car.boosting = boostEnabled && input.boostHeld && car.boost > 0;
   if (car.boosting) {
     _fwd.copy(LOCAL_FWD).applyQuaternion(car.quat);
-    car.vel.addScaledVector(_fwd, CAR.boostAccel * 0.92 * dt);
-    const drain = CAR.boostDrain * dt;
+    car.vel.addScaledVector(_fwd, TUNE.boostAccel * 0.92 * dt);
+    const drain = TUNE.boostDrain * dt;
     car.boost = Math.max(0, car.boost - drain);
     car.stat.boostUsed += drain;
   }
@@ -271,6 +273,35 @@ function airControl(car: CarState, input: CarInput, dt: number, boostEnabled: bo
     .addScaledVector(_fwd, car.angVelLocal.z);
 }
 
+const FLIP_PITCH_SIGN: Partial<Record<DodgeType, number>> = {
+  front: 1,
+  frontLeft: 1,
+  frontRight: 1,
+  back: -1,
+  backLeft: -1,
+  backRight: -1,
+};
+
+/**
+ * Flip cancel: pull the stick against the flip while it turns. The impulse and
+ * the flip charge stay spent, only the rotation stops, as in Rocket League.
+ * This is what makes half flips, musty flicks and breezi flicks possible.
+ */
+function maybeCancelFlip(car: CarState, input: CarInput, events: CarEvent[]): void {
+  if (car.dodgeTime <= 0) return;
+  const sign = FLIP_PITCH_SIGN[car.dodgeType];
+  if (!sign || car.dodgeTotal <= 0) return;
+  const progress = 1 - car.dodgeTime / car.dodgeTotal;
+  if (progress < 0.06 || progress > 0.92) return;
+  if (input.pitch * sign >= -0.45) return;
+  car.dodgeTime = 0;
+  car.dodgeSpinRate = 0;
+  car.dodgeType = 'none';
+  car.angVel.set(0, 0, 0);
+  car.angVelLocal.set(0, 0, 0);
+  events.push({ type: 'flipCancel', power: 1, position: car.pos.clone() });
+}
+
 function classifyDodge(dx: number, dy: number): DodgeType {
   if (dy > 0.35) {
     if (dx > 0.35) return 'frontRight';
@@ -291,13 +322,14 @@ function handleJump(car: CarState, input: CarInput, events: CarEvent[]): void {
 
   // First jump. Height depends on how long the button is held.
   if (car.onGround && car.jumpsUsed === 0) {
-    car.vel.addScaledVector(car.surfaceNormal, CAR.jumpImpulse);
+    car.vel.addScaledVector(car.surfaceNormal, TUNE.jumpImpulse);
     car.onGround = false;
     car.groundLock = 0.1;
     car.jumpsUsed = 1;
     car.canFlip = true;
     car.jumpBuffer = 0;
     car.jumpHold = CAR.jumpHoldTime;
+    car.dodgeTotal = 0;
     car.airTime = 0;
     car.suspension = -0.6;
     car.angVel.set(0, 0, 0);
@@ -309,13 +341,13 @@ function handleJump(car: CarState, input: CarInput, events: CarEvent[]): void {
   if (car.onGround || car.jumpsUsed !== 1) return;
 
   // Second input in the air: double jump or a directional dodge.
-  const dx = input.steer;
-  const dy = input.throttle;
+  const dx = input.moveX;
+  const dy = input.moveY;
   car.jumpBuffer = 0;
 
   if (Math.abs(dx) < 0.2 && Math.abs(dy) < 0.2) {
     _up.copy(LOCAL_UP).applyQuaternion(car.quat);
-    car.vel.addScaledVector(_up, CAR.doubleJumpImpulse);
+    car.vel.addScaledVector(_up, TUNE.doubleJumpImpulse);
     car.jumpsUsed = 2;
     car.canFlip = false;
     car.angVel.set(0, 0, 0);
@@ -335,13 +367,13 @@ function handleJump(car: CarState, input: CarInput, events: CarEvent[]): void {
   // pointing down the field.
   const speedFlip = car.airTime < 0.14 && input.boostHeld && dy > 0.35 && Math.abs(dx) < 0.45;
   const beforeHoriz = Math.hypot(car.vel.x, car.vel.z);
-  const impulse = CAR.flipImpulse * (speedFlip ? 1.35 : 1);
+  const impulse = TUNE.flipImpulse * (speedFlip ? 1.35 : 1);
   car.vel.addScaledVector(_dir, impulse);
-  car.vel.y += CAR.flipLift * (speedFlip ? 0.45 : 1);
+  car.vel.y += TUNE.flipLift * (speedFlip ? 0.45 : 1);
   // A dodge never slows the car, and its horizontal push tops out near the
   // drive limit: a flip at top speed is a redirect, not a free boost.
   const horiz = Math.hypot(car.vel.x, car.vel.z);
-  const limit = Math.max(beforeHoriz, CAR.maxDriveSpeed * 1.12);
+  const limit = Math.max(beforeHoriz, TUNE.maxDriveSpeed * 1.12);
   if (horiz > limit) {
     const k = limit / horiz;
     car.vel.x *= k;
@@ -352,6 +384,7 @@ function handleJump(car: CarState, input: CarInput, events: CarEvent[]): void {
   // Speed flip: one full turn in 0.3 s instead of 0.42 s. Same landing pose,
   // but the nose is level again sooner, so boost keeps working downfield.
   car.dodgeTime = speedFlip ? 0.3 : CAR.flipDuration;
+  car.dodgeTotal = car.dodgeTime;
   car.dodgeSpinRate = (Math.PI * 2) / car.dodgeTime;
   car.dodgeAxis.copy(WORLD_UP).cross(_dir).normalize();
   car.dodgeDir.copy(_dir);
@@ -409,6 +442,7 @@ export function stepCar(
     car.angVelLocal.set(0, 0, 0);
     car.dodgeType = 'none';
   }
+  maybeCancelFlip(car, input, events);
   if (input.jumpPressed) car.jumpBuffer = 0.12;
   car.jumpHold = input.jumpHeld && car.jumpHold > 0 ? car.jumpHold : 0;
   car.airRollInput = input.roll;
@@ -418,6 +452,9 @@ export function stepCar(
 
   // Gravity.
   car.vel.y -= PHYS.gravity * dt;
+  // Car basis must be current before the ground probe: a car on the ceiling
+  // probes along its own up axis, not along world up.
+  readBasis(car);
 
   // Ground / wall / ceiling probe.
   _p.copy(car.pos).addScaledVector(_up, -CAR.rideHeight);
@@ -440,6 +477,7 @@ export function stepCar(
       car.jumpsUsed = 0;
       car.canFlip = true;
       car.dodgeTime = 0;
+      car.dodgeTotal = 0;
       car.angVel.set(0, 0, 0);
       car.angVelLocal.set(0, 0, 0);
       car.dodgeType = 'none';
@@ -457,6 +495,16 @@ export function stepCar(
     }
     car.onGround = true;
     car.surfaceNormal.copy(_n);
+    // Downforce on steep surfaces: holds the car on walls and the ceiling like
+    // Rocket League instead of letting gravity peel it off.
+    if (_n.y < 0.5) car.vel.addScaledVector(_n, -PHYS.gravity * 0.85 * dt);
+    // On the ceiling the ground snap cannot pull the car up: pin the wheel
+    // contact point to the shell so ceiling driving stays stable.
+    if (_n.y < -0.2) {
+      _p.copy(car.pos).addScaledVector(_up, -CAR.rideHeight);
+      const cl = -sdfArena(_p.x, _p.y, _p.z);
+      if (cl > 0 && cl < 0.7) car.pos.addScaledVector(_up, -cl);
+    }
     groundDrive(car, input, dt, boostEnabled);
   } else {
     car.onGround = false;
@@ -484,7 +532,7 @@ export function stepCar(
   car.speed = car.vel.length();
   car.stat.topSpeed = Math.max(car.stat.topSpeed, car.speed * 3.6 * 1.55);
   car.stat.distance += _v.distanceTo(car.pos);
-  car.supersonic = car.speed > CAR.supersonicSpeed;
+  car.supersonic = car.speed > TUNE.supersonicSpeed;
   car.wheelSpin += (car.vel.dot(_fwd) / CAR.wheelRadius) * dt;
 }
 
