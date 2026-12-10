@@ -67,11 +67,26 @@ export interface CarInput {
   ballCamPressed: boolean;
 }
 
+export type DodgeType =
+  | 'none'
+  | 'front'
+  | 'back'
+  | 'left'
+  | 'right'
+  | 'frontLeft'
+  | 'frontRight'
+  | 'backLeft'
+  | 'backRight'
+  | 'speed';
+
 export interface CarEvent {
   type:
     | 'jump'
     | 'doubleJump'
     | 'flip'
+    | 'speedFlip'
+    | 'dodge'
+    | 'flipReset'
     | 'land'
     | 'wallHit'
     | 'ballHit'
@@ -80,6 +95,7 @@ export interface CarEvent {
     | 'demo';
   power: number;
   position?: Vector3;
+  dodge?: DodgeType;
 }
 
 export interface CarState {
@@ -102,10 +118,31 @@ export interface CarState {
   steerVisual: number;
   suspension: number; // -1..1 compression for visuals
   airSpin: Vector3;
+  /** Local angular rates (pitch, yaw, roll) while airborne. */
+  angVelLocal: Vector3;
+  /** World angular velocity, used for contact-point velocity on ball hits. */
+  angVel: Vector3;
+  /** Simulation clock, for wheel-contact windows. */
+  clock: number;
   groundLock: number;
   airTime: number;
   boosting: boolean;
   drifting: boolean;
+  powerslide: boolean;
+  /** Dodge (flip) state. */
+  dodgeTime: number;
+  dodgeSpinRate: number;
+  dodgeAxis: Vector3;
+  dodgeDir: Vector3;
+  dodgeType: DodgeType;
+  holdTimer: number;
+  jumpHold: number;
+  /** Four-wheel flip reset bookkeeping. */
+  wheelTouch: [number, number, number, number];
+  flipResetCooldown: number;
+  flipResetFlash: number;
+  landTimer: number;
+  airRollInput: number;
   supersonic: boolean;
   speed: number;
   isDemoed: boolean;
@@ -191,4 +228,6 @@ export interface MatchConfig {
   duration: number;
   scoreLimit: number;
   carConfig: CarConfig;
+  /** Free-play lab: no bot, no clock, no scoring. */
+  training?: boolean;
 }

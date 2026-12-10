@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 import { AI, ARENA, BALL, BOOST_PADS, CAR, KICKOFF, MATCH } from './config';
 import { goalScored, isInsideGoal } from './arena';
 import { createBall, collideBallWithCar, stepBall } from './ball';
-import { createCar, stepCar } from './car';
+import { createCar, grantFlipReset, stepCar } from './car';
 import { BOT_TUNING, botInput, createBrain, type BotBrain } from './ai';
 import type {
   BallState,
@@ -31,6 +31,9 @@ export type MatchEvent =
   | { kind: 'flip'; team: Team }
   | { kind: 'wallHit'; team: Team; power: number; position: Vector3 | undefined }
   | { kind: 'land'; team: Team; power: number }
+  | { kind: 'flipReset'; team: Team; position: Vector3 }
+  | { kind: 'speedFlip'; team: Team }
+  | { kind: 'pinch'; team: Team; position: Vector3; power: number }
   | { kind: 'touch'; team: Team; power: number };
 
 const EMPTY_INPUT: CarInput = {
@@ -67,7 +70,10 @@ export class MatchSim {
   events: MatchEvent[] = [];
   result: MatchResult | null = null;
   brain: BotBrain;
+  simTime = 0;
   private lastCountdownTick = 4;
+  private lastBounceAt = -10;
+  private lastBouncePower = 0;
 
   constructor(config: MatchConfig) {
     this.config = config;
@@ -76,6 +82,12 @@ export class MatchSim {
     const botModel = config.difficulty === 'legend' ? 'nova' : config.difficulty === 'pro' ? 'specter' : 'titan';
     const bot = createCar('orange', botModel, KICKOFF.orange.x, KICKOFF.orange.y, KICKOFF.orange.z, Math.PI, false);
     bot.boost = 34;
+    if (config.training) {
+      // Free-play lab: park the bot off the field.
+      bot.pos.set(0, 40, 0);
+      bot.isDemoed = true;
+      bot.demoTimer = 99999;
+    }
     this.cars = [player, bot];
     this.ball = createBall(KICKOFF.ball.x, KICKOFF.ball.y, KICKOFF.ball.z);
     this.pads = [];
@@ -139,7 +151,21 @@ export class MatchSim {
     car.speed = 0;
     car.suspension = 0;
     car.jumpBuffer = 0;
+    car.jumpHold = 0;
     car.surfaceNormal.set(0, 1, 0);
+    car.angVel.set(0, 0, 0);
+    car.angVelLocal.set(0, 0, 0);
+    car.flipTime = 0;
+    car.dodgeTime = 0;
+    car.dodgeSpinRate = 0;
+    car.dodgeType = 'none';
+    car.drifting = false;
+    car.powerslide = false;
+    car.flipResetCooldown = 0;
+    car.flipResetFlash = 0;
+    car.landTimer = 0;
+    car.clock = 0;
+    car.wheelTouch = [-10, -10, -10, -10];
     if (resetStats) {
       car.stat = { goals: 0, shots: 0, saves: 0, touches: 0, boostUsed: 0, topSpeed: 0, distance: 0 };
     }
@@ -147,6 +173,7 @@ export class MatchSim {
 
   step(dt: number, playerInput: CarInput): void {
     this.events = [];
+    this.simTime += dt;
     if (this.phase === 'ended') return;
 
     // --- phase timers ------------------------------------------------------
@@ -161,7 +188,7 @@ export class MatchSim {
         this.phase = 'playing';
         this.events.push({ kind: 'go' });
       }
-    } else if (this.phase === 'playing') {
+    } else if (this.phase === 'playing' && !this.config.training) {
       this.timeLeft -= dt;
       if (this.timeLeft <= 0) {
         if (this.score.blue !== this.score.orange) {
@@ -178,6 +205,10 @@ export class MatchSim {
         this.endMatch();
         return;
       }
+    } else if (this.phase === 'goal' && this.config.training) {
+      this.goalTimer -= dt;
+      if (this.goalTimer <= 0) this.startKickoff();
+      return;
     } else if (this.phase === 'goal') {
       this.goalTimer -= dt;
       if (this.goalTimer <= 0) {
@@ -202,7 +233,7 @@ export class MatchSim {
     inputs.set(this.player.id, this.phase === 'playing' ? playerInput : EMPTY_INPUT);
     inputs.set(
       this.bot.id,
-      this.phase === 'playing'
+      this.phase === 'playing' && !this.bot.isDemoed && !this.config.training
         ? botInput(this.bot, this.brain, this.ball, tuning, dt)
         : EMPTY_INPUT
     );
@@ -229,6 +260,9 @@ export class MatchSim {
           if (ev.type === 'jump') this.events.push({ kind: 'jump', team: car.team, double: false });
           else if (ev.type === 'doubleJump') this.events.push({ kind: 'jump', team: car.team, double: true });
           else if (ev.type === 'flip') this.events.push({ kind: 'flip', team: car.team });
+          else if (ev.type === 'speedFlip') this.events.push({ kind: 'speedFlip', team: car.team });
+          else if (ev.type === 'flipReset')
+            this.events.push({ kind: 'flipReset', team: car.team, position: car.pos.clone() });
           else if (ev.type === 'wallHit')
             this.events.push({ kind: 'wallHit', team: car.team, power: ev.power, position: ev.position });
           else if (ev.type === 'land') this.events.push({ kind: 'land', team: car.team, power: ev.power });
@@ -238,6 +272,8 @@ export class MatchSim {
       _preVel.copy(this.ball.vel);
       stepBall(this.ball, sdt, (hit) => {
         this.events.push({ kind: 'ballBounce', ...hit });
+        this.lastBounceAt = this.simTime;
+        this.lastBouncePower = hit.power;
       });
 
       // car -> ball
@@ -246,22 +282,34 @@ export class MatchSim {
         const towardOwnGoal = _preVel.z * (car.team === 'blue' ? -1 : 1);
         const nearOwnGoal = Math.abs(this.ball.pos.z - (car.team === 'blue' ? -ARENA.halfLength : ARENA.halfLength)) < 30;
         const wasDangerous = towardOwnGoal > 16 && nearOwnGoal;
-        if (collideBallWithCar(this.ball, car)) {
-          if (wasDangerous && _preVel.length() > 16) {
-            car.stat.saves++;
-            this.events.push({ kind: 'save', team: car.team });
-          }
-          const towardAttack = this.ball.vel.z * (car.team === 'blue' ? 1 : -1);
-          if (towardAttack > 20 && this.ball.vel.length() > 24) {
-            car.stat.shots++;
-            this.events.push({ kind: 'shot', team: car.team });
-          }
+        const contact = collideBallWithCar(this.ball, car);
+        if (contact.reset && grantFlipReset(car)) {
+          this.events.push({ kind: 'flipReset', team: car.team, position: car.pos.clone() });
+        }
+        if (!contact.hit) continue;
+        if (wasDangerous && _preVel.length() > 16) {
+          car.stat.saves++;
+          this.events.push({ kind: 'save', team: car.team });
+        }
+        const towardAttack = this.ball.vel.z * (car.team === 'blue' ? 1 : -1);
+        if (towardAttack > 20 && this.ball.vel.length() > 24) {
+          car.stat.shots++;
+          this.events.push({ kind: 'shot', team: car.team });
+        }
+        // A hit right after a bounce is a pinch: the ball was squeezed.
+        if (this.simTime - this.lastBounceAt < 0.12 && this.lastBouncePower > 0.18 && contact.power > 0.3) {
           this.events.push({
-            kind: 'touch',
+            kind: 'pinch',
             team: car.team,
-            power: Math.min(1, this.ball.vel.length() / 45),
+            position: contact.point.clone(),
+            power: Math.min(1, contact.power + 0.3),
           });
         }
+        this.events.push({
+          kind: 'touch',
+          team: car.team,
+          power: contact.power,
+        });
       }
 
       this.resolveCarCar(sdt);
@@ -269,7 +317,10 @@ export class MatchSim {
 
       // --- goal -------------------------------------------------------------
       const scorer = goalScored(this.ball.pos, this.ball.radius * 0.35);
-      if (scorer && this.phase === 'playing') this.onGoal(scorer);
+      if (scorer && this.phase === 'playing') {
+        if (this.config.training) this.resetBallCenter();
+        else this.onGoal(scorer);
+      }
     } else {
       // countdown: hold everything still
       for (const car of this.cars) {
@@ -426,6 +477,13 @@ export class MatchSim {
   debugBallTo(x: number, y: number, z: number): void {
     this.ball.pos.set(x, y, z);
     this.ball.vel.set(0, 0, 0);
+  }
+
+  resetBallCenter(): void {
+    this.ball.pos.set(KICKOFF.ball.x, 9, KICKOFF.ball.z);
+    this.ball.vel.set(0, 0, 0);
+    this.ball.spin.set(0, 0, 0);
+    this.ball.lastTouchTeam = null;
   }
 }
 

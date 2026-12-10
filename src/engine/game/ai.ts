@@ -110,6 +110,13 @@ export function botInput(
     if (Math.abs(bot.pos.z) > ARENA.halfLength - 7.5 && Math.abs(bot.pos.x) < 9) {
       _aim.set(bot.pos.x * 0.4, 0, Math.sign(bot.pos.z) * (ARENA.halfLength - 16));
     }
+    // Stuck on a wall: aim for the middle of the field and drive out.
+    if (
+      (Math.abs(bot.pos.x) > ARENA.halfWidth - 7 || Math.abs(bot.pos.z) > ARENA.halfLength - 7) &&
+      bot.speed < 5
+    ) {
+      _aim.set(-bot.pos.x * 0.2, 0, -bot.pos.z * 0.2);
+    }
 
     // Small human error that shrinks with skill.
     const err = (1 - tuning.skill) * 3.6;
@@ -167,10 +174,19 @@ export function botInput(
 
   // Stay on the ground unless a real aerial is on: a hopping bot just loses the ball.
   const aerial = ball.pos.y > bot.pos.y + 5.2 && distToBall < 6.5 && bot.boost > 18;
+  const strike = distToBall < 5.5 && absAngle < 0.45 && bot.speed > 8 && bot.boost < 92;
   let jumpPressed = false;
   if (bot.onGround && brain.jumpTimer <= 0 && aerial && Math.random() < 0.4 + tuning.skill * 0.5) {
     jumpPressed = true;
     brain.jumpTimer = 0.9;
+  } else if (bot.onGround && brain.jumpTimer <= 0 && strike && Math.random() < 0.25 + tuning.skill * 0.3) {
+    // Jump into the ball, then flip through it on the next input.
+    jumpPressed = true;
+    brain.jumpTimer = 0.9;
+    brain.flipTimer = 0.13;
+  } else if (!bot.onGround && bot.jumpsUsed === 1 && brain.flipTimer > 0 && distToBall < 6.5) {
+    jumpPressed = true;
+    brain.flipTimer = 0;
   }
 
   // Occasional double jump / flip toward the ball when close in the air.

@@ -1,8 +1,8 @@
 import { Quaternion, Vector3 } from 'three';
 import { BALL, CAR } from './config';
 import { arenaNormal, sdfArena } from './arena';
-import { closestPointOnCar } from './car';
-import type { BallState, CarEvent, CarState, Team } from './types';
+import { closestPointOnCar, wheelWorldPoint } from './car';
+import type { BallState, CarState, Team } from './types';
 
 const _n = new Vector3();
 const _t = new Vector3();
@@ -11,6 +11,12 @@ const _closest = new Vector3();
 const _axis = new Vector3();
 const _dq = new Quaternion();
 const _impulse = new Vector3();
+const _wheel = new Vector3();
+const _delta = new Vector3();
+const _point = new Vector3();
+const _carVel = new Vector3();
+const _cross = new Vector3();
+const _r = new Vector3();
 
 export function createBall(x: number, y: number, z: number): BallState {
   return {
@@ -41,10 +47,9 @@ export function stepBall(ball: BallState, dt: number, onHit?: BallHitCallback): 
   if (speed > BALL.maxSpeed) ball.vel.multiplyScalar(BALL.maxSpeed / speed);
 
   ball.vel.y -= BALL.gravity * dt;
-  // quadratic-ish drag keeps the arcade ball lively without flying forever
   ball.vel.multiplyScalar(Math.max(0, 1 - BALL.drag * (0.4 + speed * 0.02) * dt));
 
-  // Magnus lift from spin
+  // Magnus lift from spin.
   if (ball.spin.lengthSq() > 0.01) {
     _impulse.copy(ball.spin).cross(ball.vel).multiplyScalar(BALL.magnus);
     ball.vel.add(_impulse);
@@ -52,7 +57,7 @@ export function stepBall(ball: BallState, dt: number, onHit?: BallHitCallback): 
 
   ball.pos.addScaledVector(ball.vel, dt);
 
-  // spin -> visual rotation
+  // Spin -> visual rotation.
   const spinLen = ball.spin.length();
   if (spinLen > 0.0001) {
     _axis.copy(ball.spin).multiplyScalar(1 / spinLen);
@@ -61,12 +66,10 @@ export function stepBall(ball: BallState, dt: number, onHit?: BallHitCallback): 
     ball.spin.multiplyScalar(Math.max(0, 1 - BALL.angularDrag * dt));
   }
 
-  // --- arena contact -------------------------------------------------------
+  // Arena contact.
   const d = sdfArena(ball.pos.x, ball.pos.y, ball.pos.z);
   const dist = -d;
-  let touching = false;
   if (dist < ball.radius + 0.01) {
-    touching = true;
     const penetration = ball.radius - dist;
     arenaNormal(ball.pos, _n);
     ball.pos.addScaledVector(_n, penetration);
@@ -74,10 +77,11 @@ export function stepBall(ball: BallState, dt: number, onHit?: BallHitCallback): 
     const vn = ball.vel.dot(_n);
     if (vn < -0.9) {
       const impact = Math.min(1, -vn / 42);
-      const restitution = BALL.wallRestitution + (BALL.restitution - BALL.wallRestitution) * Math.abs(_n.y);
+      const restitution =
+        (BALL.wallRestitution + (BALL.restitution - BALL.wallRestitution) * Math.abs(_n.y)) *
+        (0.75 + impact * 0.25);
       ball.vel.addScaledVector(_n, -vn * (1 + restitution));
       _t.copy(ball.vel).addScaledVector(_n, -ball.vel.dot(_n));
-      // Surfaced grip eats some tangential speed and spins the ball.
       const slip = _t.length();
       if (slip > 0.01) {
         ball.spin.addScaledVector(_axis.copy(_n).cross(_t), 0.055);
@@ -91,20 +95,13 @@ export function stepBall(ball: BallState, dt: number, onHit?: BallHitCallback): 
         });
       }
     } else if (vn < 0) {
-      // resting contact: kill the tiny gravity step so the ball does not jitter
       ball.vel.addScaledVector(_n, -vn);
     }
-  }
 
-  // Rolling: convert slip into spin and bleed speed slightly.
-  if (touching) {
-    _n.set(0, 0, 0);
-    // recompute normal only for true contacts
-    arenaNormal(ball.pos, _n);
-    _t.copy(ball.vel).addScaledVector(_n, -ball.vel.dot(_n)); // tangential velocity
+    // Rolling contact: slip becomes roll and bleeds a little speed.
+    _t.copy(ball.vel).addScaledVector(_n, -ball.vel.dot(_n));
     const rolling = _t.length();
     if (rolling > 0.01) {
-      // target spin for a rolling sphere = (n x v) / r
       _axis.copy(_n).cross(_t).multiplyScalar(1 / ball.radius);
       ball.spin.lerp(_axis, Math.min(1, 6 * dt));
       ball.vel.addScaledVector(_t, -Math.min(0.5, 0.9 * dt));
@@ -112,56 +109,158 @@ export function stepBall(ball: BallState, dt: number, onHit?: BallHitCallback): 
   }
 }
 
-/** Sphere vs. car OBB with an impulse response; booleans tell the match what happened. */
-export function collideBallWithCar(ball: BallState, car: CarState): boolean {
-  if (car.isDemoed) return false;
-  closestPointOnCar(car, ball.pos, _closest);
-  _n.copy(ball.pos).sub(_closest);
-  let dist = _n.length();
-  if (dist > ball.radius) return false;
-  if (dist < 0.0001) {
-    _n.set(0, 1, 0);
-    dist = 0.0001;
-  } else {
-    _n.multiplyScalar(1 / dist);
+export interface BallContact {
+  hit: boolean;
+  /** Bitmask of the wheels that touched the ball this step. */
+  wheels: number;
+  /** True when all four wheels touched inside the reset window. */
+  reset: boolean;
+  power: number;
+  depth: number;
+  point: Vector3;
+  normal: Vector3;
+}
+
+const CONTACT: BallContact = {
+  hit: false,
+  wheels: 0,
+  reset: false,
+  power: 0,
+  depth: 0,
+  point: new Vector3(),
+  normal: new Vector3(),
+};
+
+/**
+ * Sphere vs. car (chassis box + four wheel spheres) with an impulse response.
+ * The car's angular velocity at the contact point is included, so dodges and
+ * flips transfer real energy instead of a scripted bonus.
+ */
+export function collideBallWithCar(ball: BallState, car: CarState, out: BallContact = CONTACT): BallContact {
+  out.hit = false;
+  out.wheels = 0;
+  out.reset = false;
+  out.power = 0;
+  out.depth = 0;
+  if (car.isDemoed) return out;
+
+  let bestDepth = 0;
+  let wheels = 0;
+
+  // Wheel spheres: contacts drive dribbles and four-wheel resets.
+  for (let i = 0; i < 4; i++) {
+    wheelWorldPoint(car, i, _wheel);
+    _delta.copy(ball.pos).sub(_wheel);
+    const dist = _delta.length();
+    const reach = ball.radius + CAR.wheelRadius;
+    if (dist < reach) {
+      car.wheelTouch[i] = car.clock;
+      wheels |= 1 << i;
+      const depth = reach - dist;
+      if (depth > bestDepth) {
+        bestDepth = depth;
+        if (dist > 1e-5) _n.copy(_delta).multiplyScalar(1 / dist);
+        else _n.set(0, 1, 0);
+        _point.copy(_wheel).addScaledVector(_n, CAR.wheelRadius);
+      }
+    }
   }
 
-  // Push the ball out of the chassis.
-  ball.pos.addScaledVector(_n, ball.radius - dist + 0.001);
+  // Chassis box.
+  closestPointOnCar(car, ball.pos, _closest);
+  _delta.copy(ball.pos).sub(_closest);
+  const chassisDist = _delta.length();
+  if (chassisDist < ball.radius) {
+    const depth = ball.radius - chassisDist;
+    if (depth > bestDepth) {
+      bestDepth = depth;
+      if (chassisDist > 1e-5) {
+        _n.copy(_delta).multiplyScalar(1 / chassisDist);
+      } else {
+        // Ball centre inside the box: use the nearest face normal.
+        _delta.copy(ball.pos).sub(car.pos).applyQuaternion(_dq.copy(car.quat).invert());
+        const ax = Math.abs(_delta.x) / CAR.halfWidth;
+        const ay = Math.abs(_delta.y) / CAR.halfHeight;
+        const az = Math.abs(_delta.z) / CAR.halfLength;
+        if (ay >= ax && ay >= az) _n.set(0, Math.sign(_delta.y) || 1, 0).applyQuaternion(car.quat);
+        else if (ax >= az) _n.set(Math.sign(_delta.x) || 1, 0, 0).applyQuaternion(car.quat);
+        else _n.set(0, 0, Math.sign(_delta.z) || 1).applyQuaternion(car.quat);
+      }
+      _point.copy(_closest);
+    }
+  }
 
-  // Relative velocity at the contact (car translation only: good enough, stable).
-  _rel.copy(ball.vel).sub(car.vel);
+  if (bestDepth <= 0) return out;
+  out.wheels = wheels;
+
+  // Four-wheel flip reset: every wheel touched inside the window. This does
+  // not depend on the impact speed, so a soft roof touch still resets.
+  if (!car.onGround && car.jumpsUsed >= 2 && !car.canFlip && car.flipResetCooldown <= 0) {
+    const now = car.clock;
+    let all = true;
+    for (let i = 0; i < 4; i++) {
+      if (now - car.wheelTouch[i] > 0.1) {
+        all = false;
+        break;
+      }
+    }
+    out.reset = all;
+  }
+
+  // Separate first.
+  ball.pos.addScaledVector(_n, bestDepth + 0.001);
+
+  // Car velocity at the contact point: linear + angular.
+  _r.copy(_point).sub(car.pos);
+  _cross.copy(car.angVel).cross(_r);
+  _carVel.copy(car.vel).add(_cross);
+  if (_carVel.length() > 34) _carVel.setLength(34);
+
+  _rel.copy(ball.vel).sub(_carVel);
   const vn = _rel.dot(_n);
-  if (vn > 0) return false;
+  if (vn >= 0) {
+    out.point.copy(_point);
+    out.normal.copy(_n);
+    out.depth = bestDepth;
+    return out;
+  }
 
+  const impact = -vn;
+  const soft = impact < 2.2;
+  const restitution = soft ? BALL.carRestitutionSoft : BALL.carRestitution;
   const invBall = 1 / BALL.mass;
   const invCar = 1 / CAR.mass;
-  const restitution = 0.52;
-  const j = (-(1 + restitution) * vn) / (invBall + invCar);
+  let j = (-(1 + restitution) * vn) / (invBall + invCar);
+  const maxJ = BALL.maxSpeed * BALL.mass * 0.6;
+  if (j > maxJ) j = maxJ;
 
   ball.vel.addScaledVector(_n, j * invBall);
-  car.vel.addScaledVector(_n, -j * invCar * 0.55);
+  car.vel.addScaledVector(_n, -j * invCar * 0.6);
 
-  // Hit power: boost and flips make the ball fly, like a Rocket League touch.
-  const carSpeed = car.vel.length();
-  const boostBonus = car.boosting ? 0.22 + carSpeed * 0.012 : 0;
-  const flipBonus = car.flipTime > 0 ? 0.2 : 0;
-  if (boostBonus + flipBonus > 0) {
-    ball.vel.addScaledVector(_n, (boostBonus + flipBonus) * 26);
-    // slight upward bias reads better on screen
-    ball.vel.y += (boostBonus + flipBonus) * 6;
-  }
-
-  // Friction spins the ball.
+  // Tangential friction: controlled touches and spin.
   _t.copy(_rel).addScaledVector(_n, -vn);
-  ball.spin.addScaledVector(_axis.copy(_n).cross(_t), 0.06);
-  ball.spin.clampLength(0, 26);
+  const vt = _t.length();
+  if (vt > 0.05) {
+    _t.multiplyScalar(1 / vt);
+    const jt = Math.min(vt * 0.18, j * 0.32);
+    ball.vel.addScaledVector(_t, -jt * invBall);
+    _axis.copy(_n).cross(_t);
+    ball.spin.addScaledVector(_axis, jt * 0.011);
+    ball.spin.clampLength(0, 30);
+  }
 
   ball.lastTouchTeam = car.team;
   ball.lastTouchPower = ball.vel.length();
   car.stat.touches++;
   car.lastHitTime = 0;
-  return true;
+
+  out.hit = true;
+  out.power = Math.min(1, impact / 30 + ball.vel.length() / 120);
+  out.point.copy(_point);
+  out.normal.copy(_n);
+  out.depth = bestDepth;
+
+  return out;
 }
 
 export function ballSpeedKmh(ball: BallState): number {
