@@ -8,7 +8,9 @@
     "dev": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0 --port 4173",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:physics": "node scripts/physics-check.mjs",
+    "prebuild": "npm run test:physics"
   },
   "dependencies": {
     "react": "^19.0.1",

@@ -92,6 +92,15 @@ export class GameEngine {
   private paused = false;
   private match: MatchSim | null = null;
   private accumulator = 0;
+  // Render interpolation: the simulation is fixed at 120 Hz, the screen is not.
+  private readonly prevPlayerPos = new THREE.Vector3();
+  private readonly prevPlayerQuat = new THREE.Quaternion();
+  private readonly prevBotPos = new THREE.Vector3();
+  private readonly prevBotQuat = new THREE.Quaternion();
+  private readonly prevBallPos = new THREE.Vector3();
+  private readonly prevBallQuat = new THREE.Quaternion();
+  private readonly interpBall = { pos: new THREE.Vector3(), rotation: new THREE.Quaternion(), radius: 0 };
+  private interpAlpha = 0;
   private last = performance.now();
   private elapsed = 0;
   private hudTimer = 0;
@@ -316,7 +325,32 @@ export class GameEngine {
     this.goalCamTimer = 0;
     this.goalCamTeam = null;
     this.cameraRig.ballCam = this.settings.ballCam;
+    this.snapInterpolation();
     this.syncVisuals(0);
+  }
+
+  private snapshotInterpolation(): void {
+    const m = this.match;
+    if (!m) return;
+    this.prevPlayerPos.copy(m.player.pos);
+    this.prevPlayerQuat.copy(m.player.quat);
+    this.prevBotPos.copy(m.bot.pos);
+    this.prevBotQuat.copy(m.bot.quat);
+    this.prevBallPos.copy(m.ball.pos);
+    this.prevBallQuat.copy(m.ball.rotation);
+  }
+
+  /** Remove the visual interpolation gap after a teleport (start, reset). */
+  private snapInterpolation(): void {
+    const m = this.match;
+    if (!m) return;
+    this.prevPlayerPos.copy(m.player.pos);
+    this.prevPlayerQuat.copy(m.player.quat);
+    this.prevBotPos.copy(m.bot.pos);
+    this.prevBotQuat.copy(m.bot.quat);
+    this.prevBallPos.copy(m.ball.pos);
+    this.prevBallQuat.copy(m.ball.rotation);
+    this.interpAlpha = 1;
   }
 
   private createBotVisual(playerConfig: CarConfig): void {
@@ -487,18 +521,23 @@ export class GameEngine {
   private syncVisuals(dt: number): void {
     if (this.match) {
       const p = this.match.player;
-      this.playerVisual.root.position.copy(p.pos);
-      this.playerVisual.root.quaternion.copy(p.quat);
+      const a = this.interpAlpha;
+      this.playerVisual.root.position.lerpVectors(this.prevPlayerPos, p.pos, a);
+      this.playerVisual.root.quaternion.slerpQuaternions(this.prevPlayerQuat, p.quat, a);
       this.playerVisual.root.visible = !p.isDemoed;
       this.playerVisual.update(p, p.boosting, this.elapsed, dt);
       const b = this.match.bot;
       if (this.botVisual) {
-        this.botVisual.root.position.copy(b.pos);
-        this.botVisual.root.quaternion.copy(b.quat);
+        this.botVisual.root.position.lerpVectors(this.prevBotPos, b.pos, a);
+        this.botVisual.root.quaternion.slerpQuaternions(this.prevBotQuat, b.quat, a);
         this.botVisual.root.visible = !b.isDemoed;
         this.botVisual.update(b, b.boosting, this.elapsed, dt);
       }
-      this.ballVisual?.update(this.match.ball);
+      const ball = this.match.ball;
+      this.interpBall.pos.lerpVectors(this.prevBallPos, ball.pos, a);
+      this.interpBall.rotation.slerpQuaternions(this.prevBallQuat, ball.rotation, a);
+      this.interpBall.radius = ball.radius;
+      this.ballVisual?.update(this.interpBall);
       this.fx.setBallShadow(this.match.ball.pos);
       const speed01 = Math.min(1, Math.max(0, (p.speed - 22) / 18));
       this.fx.setSpeed(speed01, p.boosting ? 1 : 0);
@@ -538,9 +577,14 @@ export class GameEngine {
           this.onEvent({ type: 'overtime' });
           break;
         case 'ballBounce':
-          this.audio.ballHit(ev.power);
-          this.audio.wallHit(ev.power * 0.5);
-          this.fx.hitBurst(ev.position, new THREE.Color('#cfefff'), ev.power, 8);
+          if (ev.surface === 'post') {
+            this.audio.postHit(ev.power);
+            this.fx.hitBurst(ev.position, new THREE.Color('#ffe9b0'), ev.power, 10);
+          } else {
+            this.audio.ballHit(ev.power);
+            this.audio.wallHit(ev.power * 0.5);
+            this.fx.hitBurst(ev.position, new THREE.Color('#cfefff'), ev.power, 8);
+          }
           this.cameraRig.addShake(ev.power * 0.12);
           break;
         case 'pickup':
@@ -559,6 +603,11 @@ export class GameEngine {
           break;
         case 'flip':
           this.audio.flip();
+          break;
+        case 'flipCancel':
+          this.audio.flip();
+          this.fx.hitBurst(ev.position, new THREE.Color('#7dffb0'), 0.35, 8);
+          this.cameraRig.addShake(0.03);
           break;
         case 'speedFlip':
           this.audio.flip();
@@ -601,6 +650,7 @@ export class GameEngine {
           this.audio.wallHit(ev.power);
           break;
         case 'land':
+          this.audio.land(ev.power);
           if (ev.power > 0.25) this.fx.tireSmoke(this.match?.player.pos ?? this.showroomCar.pos, 14);
           break;
         case 'end':
@@ -738,8 +788,10 @@ export class GameEngine {
             p.onGround = true;
             p.groundLock = 0;
             if (this.match.config.training) this.match.resetBallCenter();
+            this.snapInterpolation();
             this.fx.hitBurst(p.pos, new THREE.Color('#00e5ff'), 0.6, 12);
           }
+          this.snapshotInterpolation();
           this.match.step(PHYS.step, input);
           this.input.consumeEdges();
           this.accumulator -= PHYS.step;
@@ -751,6 +803,7 @@ export class GameEngine {
           }
         }
         if (steps >= PHYS.maxStepsPerFrame) this.accumulator = 0;
+        this.interpAlpha = Math.min(1, Math.max(0, this.accumulator / PHYS.step));
 
         const p = this.match.player;
         if (p.boosting) {
@@ -765,6 +818,9 @@ export class GameEngine {
         }
         this.fx.ballTrail(this.match.ball.pos, this.match.ball.vel.length());
         this.audio.engine(Math.min(1, p.speed / 40), p.boosting, p.onGround);
+        this.audio.screech(p.powerslide && p.onGround ? Math.min(1, p.speed / 16) : 0);
+        const ball = this.match.ball;
+        this.audio.ballRoll(Math.min(1, ball.vel.length() / 35), ball.pos.y < ball.radius + 1.2);
         this.audio.crowd(this.match.phase === 'goal' ? 1 : 0.55);
       } else {
         this.audio.engine(0, false, true);

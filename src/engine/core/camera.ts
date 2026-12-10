@@ -26,6 +26,8 @@ export class CameraRig {
   ballCam = true;
   private lookTarget = new THREE.Vector3();
   private shakeEnabled = true;
+  /** 0 = car frame, 1 = ball frame; used for a smooth camera blend. */
+  private ballCamBlend = 1;
 
   constructor(aspect: number) {
     this.camera = new THREE.PerspectiveCamera(78, aspect, 0.1, 800);
@@ -43,6 +45,7 @@ export class CameraRig {
   }
 
   reset(car: CarState): void {
+    this.ballCamBlend = this.ballCam ? 1 : 0;
     this.yaw = Math.atan2(-car.vel.x, -car.vel.z);
     if (car.speed < 2) this.yaw = car.quat ? Math.atan2(0, 1) : 0;
     this.camera.position.set(car.pos.x, car.pos.y + 5, car.pos.z - 12);
@@ -72,23 +75,32 @@ export class CameraRig {
     const speed = car.speed;
     const speed01 = Math.min(1, speed / 38);
 
-    // Yaw target: movement direction (fallback: car forward).
+    // Smoothly blend between the car frame and the ball frame.
+    const blendTarget = this.ballCam ? 1 : 0;
+    this.ballCamBlend += (blendTarget - this.ballCamBlend) * Math.min(1, dt * 8);
+    if (Math.abs(this.ballCamBlend - blendTarget) < 0.002) this.ballCamBlend = blendTarget;
+    const blend = this.ballCamBlend;
+
+    // Yaw target: movement direction (fallback: car forward), blended to the ball.
     _tmp.set(0, 0, 1).applyQuaternion(car.quat);
-    let targetYaw = car.speed > 3 ? Math.atan2(car.vel.x, car.vel.z) : Math.atan2(_tmp.x, _tmp.z);
-    if (this.ballCam) {
-      const dx = ball.x - car.pos.x;
-      const dz = ball.z - car.pos.z;
-      if (Math.hypot(dx, dz) > 1.5) targetYaw = Math.atan2(dx, dz);
-    }
+    const carYaw = car.speed > 3 ? Math.atan2(car.vel.x, car.vel.z) : Math.atan2(_tmp.x, _tmp.z);
+    let ballYaw = carYaw;
+    const dx = ball.x - car.pos.x;
+    const dz = ball.z - car.pos.z;
+    if (Math.hypot(dx, dz) > 1.5) ballYaw = Math.atan2(dx, dz);
+    let toBall = ballYaw - carYaw;
+    while (toBall > Math.PI) toBall -= Math.PI * 2;
+    while (toBall < -Math.PI) toBall += Math.PI * 2;
+    const targetYaw = carYaw + toBall * blend;
     // shortest angular difference
     let diff = targetYaw - this.yaw;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
-    const yawRate = 1 - Math.exp(-(3.2 + speed01 * 2.2) * dt);
+    const yawRate = 1 - Math.exp(-(3.2 + speed01 * 2.2 + blend * 4.5) * dt);
     this.yaw += diff * yawRate;
 
-    const targetDist = settings.cameraDistance + speed01 * 1.8;
-    const targetHeight = 3.9 + speed01 * 0.5;
+    const targetDist = settings.cameraDistance + blend * 1.2 + speed01 * 1.8;
+    const targetHeight = 3.9 + blend * 0.9 + speed01 * 0.5;
     this.distance += (targetDist - this.distance) * Math.min(1, dt * 4);
     this.height += (targetHeight - this.height) * Math.min(1, dt * 4);
 
@@ -107,16 +119,14 @@ export class CameraRig {
     }
     _desired.y = Math.max(0.9, Math.min(ARENA.height - 1.4, _desired.y));
 
-    // Look at a blend of car and ball for framing; pure ball cam focuses the ball.
-    if (this.ballCam) {
-      _look.copy(car.pos).lerp(ball, 0.62);
-      _look.y += 0.6;
-    } else {
-      _tmp.set(0, 0, 1).applyQuaternion(car.quat);
-      _look.copy(car.pos).addScaledVector(_tmp, 4.5);
-      _look.y += 1;
-    }
-    _smoothLook.lerp(_look, Math.min(1, dt * 7));
+    // Look: ahead of the car in the car frame, toward the ball in the ball frame.
+    _tmp.set(0, 0, 1).applyQuaternion(car.quat);
+    _look.copy(car.pos).addScaledVector(_tmp, 6.5);
+    _look.y += 1;
+    _n.copy(car.pos).lerp(ball, 0.62);
+    _n.y += 0.6;
+    _look.lerp(_n, blend);
+    _smoothLook.lerp(_look, Math.min(1, dt * (7 + blend * 5)));
 
     // smooth position with a spring-ish exponential
     const snappiness = paused ? 3 : 6.2;
@@ -136,7 +146,7 @@ export class CameraRig {
     this.camera.lookAt(_smoothLook);
     this.camera.rotateZ(roll);
 
-    const targetFov = settings.fov + speed01 * 6 + (car.supersonic ? 4 : 0);
+    const targetFov = settings.fov + speed01 * 6 + blend * 3 + (car.supersonic ? 4 : 0);
     this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 3.4);
     this.camera.updateProjectionMatrix();
   }

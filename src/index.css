@@ -1829,3 +1829,79 @@ input[type='range']::-moz-range-thumb {
 .dbg-test.fail span {
   color: var(--orange);
 }
+
+/* ------------------------------------------------------------ key bindings */
+.bind-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 14px;
+}
+.bind-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+  padding: 4px 0;
+  font-size: 10px;
+  color: var(--muted);
+  letter-spacing: 0.06em;
+}
+.bind-key {
+  min-width: 68px;
+  padding: 4px 8px;
+  border: 1px solid var(--line-strong);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  color: var(--white);
+}
+.bind-key:hover {
+  border-color: var(--cyan);
+}
+.bind-key.listening {
+  border-color: var(--orange);
+  color: var(--orange);
+}
+
+/* ------------------------------------------------------------ live tuning */
+.dbg-tune {
+  margin-top: 8px;
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+}
+.dbg-tune-row {
+  display: grid;
+  grid-template-columns: 82px 1fr 44px;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 0;
+  font-size: 8px;
+  letter-spacing: 0.04em;
+  color: var(--muted-2);
+  white-space: nowrap;
+}
+.dbg-tune-row b {
+  color: var(--white);
+  font-weight: 500;
+  text-align: right;
+  font-size: 9px;
+}
+.dbg-tune-row em {
+  grid-column: 2 / 4;
+  font-style: normal;
+  font-size: 7.5px;
+  color: var(--orange);
+  letter-spacing: 0.1em;
+}
+.dbg-tune-row input[type='range'] {
+  width: 100%;
+  height: 3px;
+  accent-color: var(--cyan);
+}
+.dbg-tune-note {
+  margin-top: 6px;
+  font-size: 7.5px;
+  letter-spacing: 0.14em;
+  color: var(--muted-2);
+}

@@ -1,4 +1,57 @@
-import type { Settings } from '../engine/game/types';
+import { useCallback, useEffect, useState } from 'react';
+import type { BindAction, KeyBinds, Settings } from '../engine/game/types';
+import { keyLabel } from '../engine/core/input';
+
+const BIND_ROWS: { action: BindAction; label: string }[] = [
+  { action: 'jump', label: 'JUMP / FLIP' },
+  { action: 'boost', label: 'BOOST' },
+  { action: 'drift', label: 'DRIFT' },
+  { action: 'airLeft', label: 'AIR ROLL L' },
+  { action: 'airRight', label: 'AIR ROLL R' },
+  { action: 'ballCam', label: 'BALL CAM' },
+  { action: 'reset', label: 'RESET' },
+];
+
+function Binds({ binds, onChange }: { binds: KeyBinds; onChange: (b: KeyBinds) => void }) {
+  const [listening, setListening] = useState<BindAction | null>(null);
+  useEffect(() => {
+    if (!listening) return;
+    const onKey = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.code === 'Escape') {
+        setListening(null);
+        return;
+      }
+      const next = { ...binds };
+      const previous = binds[listening];
+      (Object.keys(next) as BindAction[]).forEach((k) => {
+        if (next[k] === e.code) next[k] = previous;
+      });
+      next[listening] = e.code;
+      onChange(next);
+      setListening(null);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [listening, binds, onChange]);
+
+  return (
+    <div className="bind-grid">
+      {BIND_ROWS.map(({ action, label }) => (
+        <div className="bind-row" key={action}>
+          <span>{label}</span>
+          <button
+            className={listening === action ? 'bind-key listening' : 'bind-key'}
+            onClick={() => setListening(action)}
+          >
+            {listening === action ? 'PRESS…' : keyLabel(binds[action])}
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 interface SettingsProps {
   settings: Settings;
@@ -61,6 +114,7 @@ function Toggle({ label, on, onChange }: { label: string; on: boolean; onChange:
 
 export function SettingsScreen({ settings, onChange, onBack, onDefaults }: SettingsProps) {
   const set = (patch: Partial<Settings>) => onChange({ ...settings, ...patch });
+  const setBinds = useCallback((binds: KeyBinds) => onChange({ ...settings, binds }), [onChange, settings]);
   return (
     <div className="modal-screen" style={{ flexDirection: 'column', justifyContent: 'center' }}>
       <div className="panel settings-panel">
@@ -94,6 +148,9 @@ export function SettingsScreen({ settings, onChange, onBack, onDefaults }: Setti
             <Toggle label="BALL CAM DEFAULT" on={settings.ballCam} onChange={(ballCam) => set({ ballCam })} />
             <Toggle label="INVERT AIR PITCH" on={settings.invertPitch} onChange={(invertPitch) => set({ invertPitch })} />
             <Slider label="STEERING SENSITIVITY" value={Number(settings.sensitivity.toFixed(2))} min={0.6} max={1.6} step={0.05} suffix="×" onChange={(sensitivity) => set({ sensitivity })} />
+            <Slider label="AIR SENSITIVITY" value={Number(settings.airSensitivity.toFixed(2))} min={0.5} max={1.8} step={0.05} suffix="×" onChange={(airSensitivity) => set({ airSensitivity })} />
+            <Slider label="STICK DEADZONE" value={Number(settings.deadzone.toFixed(2))} min={0} max={0.35} step={0.01} onChange={(deadzone) => set({ deadzone })} />
+            <Slider label="STICK CURVE" value={Number(settings.steerCurve.toFixed(2))} min={0.8} max={2} step={0.05} suffix="×" onChange={(steerCurve) => set({ steerCurve })} />
             <div className="setting">
               <label>MATCH LENGTH</label>
               <div className="seg">
@@ -114,6 +171,8 @@ export function SettingsScreen({ settings, onChange, onBack, onDefaults }: Setti
                 ))}
               </div>
             </div>
+            <h4 style={{ marginTop: 22 }}>KEY BINDINGS</h4>
+            <Binds binds={settings.binds} onChange={setBinds} />
             <h4 style={{ marginTop: 22 }}>NOTES</h4>
             <p className="note">
               Changing quality rebuilds the stadium. If the frame rate drops below 45 FPS the renderer lowers its
@@ -143,7 +202,8 @@ export function HowToScreen({ onBack }: { onBack: () => void }) {
     ['Boost', ['SHIFT']],
     ['Drift / powerslide', ['CTRL']],
     ['Air roll', ['Q', 'E']],
-    ['Air pitch', ['W', 'S']],
+    ['Air roll (pad)', ['RS']],
+    ['Air pitch', ['W', 'S', 'LS']],
     ['Ball camera', ['C']],
     ['Reset position', ['R']],
     ['Pause', ['ESC']],
@@ -186,6 +246,14 @@ export function HowToScreen({ onBack }: { onBack: () => void }) {
             <p className="note">
               <b style={{ color: '#e9f4ff' }}>BALL CAM.</b> C toggles between the car frame and the ball frame. Use the
               ball frame to defend and for aerials.
+            </p>
+            <p className="note">
+              <b style={{ color: '#e9f4ff' }}>FLIP CANCEL.</b> During a front or back flip, push the stick the other way to
+              stop the spin. That is the base of the half flip, the musty flick and the breezi flick.
+            </p>
+            <p className="note">
+              <b style={{ color: '#e9f4ff' }}>BINDS.</b> Settings remaps jump, boost, drift, air roll, ball cam and reset.
+              The right stick rolls the car on a gamepad.
             </p>
             <p className="note">
               <b style={{ color: '#e9f4ff' }}>BOOST.</b> Boosting past 120 km/h goes supersonic. A supersonic hit can

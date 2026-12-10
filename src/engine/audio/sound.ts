@@ -41,6 +41,14 @@ export class GameAudio {
   private boostFilter: BiquadFilterNode | null = null;
   private boostSource: AudioBufferSourceNode | null = null;
 
+  // Continuous tyre-screech and ball-roll beds.
+  private screechGain: GainNode | null = null;
+  private screechFilter: BiquadFilterNode | null = null;
+  private screechSource: AudioBufferSourceNode | null = null;
+  private rollGain: GainNode | null = null;
+  private rollFilter: BiquadFilterNode | null = null;
+  private rollSource: AudioBufferSourceNode | null = null;
+
   // Continuous crowd bed.
   private crowdGain: GainNode | null = null;
   private crowdFilter: BiquadFilterNode | null = null;
@@ -86,6 +94,7 @@ export class GameAudio {
 
     this.noiseBuffer = this.buildNoiseBuffer(2);
     this.buildEngine();
+    this.buildBeds();
     this.buildCrowd();
     this.resume();
   }
@@ -146,6 +155,44 @@ export class GameAudio {
 
     this.smooth(this.boostGain?.gain ?? null, boosting ? 0.26 : 0, t, 0.08, 0.002);
     this.smooth(this.boostFilter?.frequency ?? null, boosting ? 1500 + s * 1500 : 500, t, 0.1, 10);
+  }
+
+  /** Tyre scrub bed. intensity: 0..1 powerslide slip. */
+  screech(intensity: number): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const s = clamp01(intensity);
+    const t = ctx.currentTime;
+    this.smooth(this.screechGain?.gain ?? null, s > 0.02 ? 0.03 + s * 0.055 : 0, t, 0.06, 0.002);
+    this.smooth(this.screechFilter?.frequency ?? null, 1300 + s * 1500, t, 0.09, 12);
+  }
+
+  /** Rolling ball bed. speed01: 0..1, grounded: touching a surface. */
+  ballRoll(speed01: number, grounded: boolean): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const s = clamp01(speed01);
+    const t = ctx.currentTime;
+    this.smooth(this.rollGain?.gain ?? null, grounded ? s * 0.05 : 0, t, 0.09, 0.002);
+    this.smooth(this.rollFilter?.frequency ?? null, 180 + s * 320, t, 0.1, 10);
+  }
+
+  /** Landing thud, power 0..1. */
+  land(power: number): void {
+    const p = clamp01(power);
+    if (!this.ctx || p < 0.05) return;
+    this.tone({ type: 'sine', freq: 92, toFreq: 38, dur: 0.16 + p * 0.12, gain: 0.12 + p * 0.22 });
+    this.noise({ dur: 0.09 + p * 0.07, gain: 0.08 + p * 0.14, type: 'lowpass', freq: 700, toFreq: 220, q: 0.8 });
+  }
+
+  /** Metallic ping for the goal frame. */
+  postHit(power: number): void {
+    const p = clamp01(power);
+    if (!this.ctx) return;
+    this.tone({ type: 'square', freq: 640 + p * 120, dur: 0.5 + p * 0.4, gain: 0.1 + p * 0.12 });
+    this.tone({ type: 'sine', freq: 1510 + p * 260, dur: 0.35 + p * 0.3, gain: 0.06 + p * 0.08 });
+    this.tone({ type: 'triangle', freq: 980, dur: 0.25, gain: 0.05 + p * 0.06 });
+    this.noise({ dur: 0.05, gain: 0.08 + p * 0.1, type: 'highpass', freq: 2600, q: 1.1 });
   }
 
   /** intensity: 0..1 crowd bed level. Call every frame; allocates nothing. */
@@ -460,6 +507,8 @@ export class GameAudio {
       this.engineSub,
       this.boostSource,
       this.crowdSource,
+      this.screechSource,
+      this.rollSource,
     ];
     for (const src of closeables) {
       if (!src) continue;
@@ -478,6 +527,10 @@ export class GameAudio {
       this.boostFilter,
       this.crowdGain,
       this.crowdFilter,
+      this.screechGain,
+      this.screechFilter,
+      this.rollGain,
+      this.rollFilter,
       this.master,
       this.compressor,
     ]) {
@@ -499,6 +552,12 @@ export class GameAudio {
     this.crowdGain = null;
     this.crowdFilter = null;
     this.crowdSource = null;
+    this.screechGain = null;
+    this.screechFilter = null;
+    this.screechSource = null;
+    this.rollGain = null;
+    this.rollFilter = null;
+    this.rollSource = null;
     if (ctx && ctx.state !== 'closed') {
       void ctx.close().catch(() => undefined);
     }
@@ -589,6 +648,50 @@ export class GameAudio {
     this.boostGain = boostGain;
     this.boostFilter = boostFilter;
     this.boostSource = boostSource;
+  }
+
+  /** Looping noise for tyre screech and ball roll. */
+  private buildBeds(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.master || !this.noiseBuffer) return;
+    const t = ctx.currentTime;
+
+    const screechFilter = ctx.createBiquadFilter();
+    screechFilter.type = 'bandpass';
+    screechFilter.frequency.value = 1500;
+    screechFilter.Q.value = 5.5;
+    const screechGain = ctx.createGain();
+    screechGain.gain.value = 0.0001;
+    const screechSource = ctx.createBufferSource();
+    screechSource.buffer = this.noiseBuffer;
+    screechSource.loop = true;
+    screechSource.playbackRate.value = 1.25;
+    screechSource.connect(screechFilter);
+    screechFilter.connect(screechGain);
+    screechGain.connect(this.master);
+    screechSource.start(t);
+
+    const rollFilter = ctx.createBiquadFilter();
+    rollFilter.type = 'lowpass';
+    rollFilter.frequency.value = 260;
+    rollFilter.Q.value = 0.7;
+    const rollGain = ctx.createGain();
+    rollGain.gain.value = 0.0001;
+    const rollSource = ctx.createBufferSource();
+    rollSource.buffer = this.noiseBuffer;
+    rollSource.loop = true;
+    rollSource.playbackRate.value = 0.7;
+    rollSource.connect(rollFilter);
+    rollFilter.connect(rollGain);
+    rollGain.connect(this.master);
+    rollSource.start(t);
+
+    this.screechFilter = screechFilter;
+    this.screechGain = screechGain;
+    this.screechSource = screechSource;
+    this.rollFilter = rollFilter;
+    this.rollGain = rollGain;
+    this.rollSource = rollSource;
   }
 
   private buildCrowd(): void {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { GameEngine } from '../engine/core/Engine';
 import { runPhysicsTests, type PhysicsTest } from '../engine/game/selftest';
+import { TUNE, TUNING_META, TUNING_REF, resetTuning, saveTuning } from '../engine/game/tuning';
 
 interface DebugSnap {
   speed: number;
@@ -43,6 +44,7 @@ function Row({ k, v, accent }: { k: string; v: string; accent?: string }) {
 export function DebugPanel({ engine, onClose }: { engine: GameEngine | null; onClose: () => void }) {
   const [snap, setSnap] = useState<DebugSnap | null>(null);
   const [tests, setTests] = useState<PhysicsTest[] | null>(null);
+  const [tuneOpen, setTuneOpen] = useState(false);
 
   useEffect(() => {
     if (!engine) return;
@@ -99,6 +101,38 @@ export function DebugPanel({ engine, onClose }: { engine: GameEngine | null; onC
           RUN TESTS
         </button>
       </div>
+      <div className="dbg-actions">
+        <button className="dbg-btn" onClick={() => setTuneOpen((v) => !v)}>
+          {tuneOpen ? 'HIDE TUNING' : 'TUNING'}
+        </button>
+        <button className="dbg-btn" onClick={() => { resetTuning(); setTuneOpen(true); }}>
+          RESET TUNE
+        </button>
+      </div>
+
+      {tuneOpen && (
+        <div className="dbg-tune">
+          {TUNING_META.map((m) => (
+            <label className="dbg-tune-row" key={m.key}>
+              <span>{m.label}</span>
+              <input
+                type="range"
+                min={m.min}
+                max={m.max}
+                step={m.step}
+                value={TUNE[m.key]}
+                onChange={(e) => {
+                  TUNE[m.key] = Number(e.target.value);
+                  saveTuning();
+                }}
+              />
+              <b>{TUNE[m.key].toFixed(m.step < 0.1 ? 2 : 1)}{m.unit}</b>
+              {TUNING_REF[m.key] !== undefined && <em>RL {TUNING_REF[m.key]}</em>}
+            </label>
+          ))}
+          <div className="dbg-tune-note">LIVE // physics reads these values every step</div>
+        </div>
+      )}
 
       {tests && (
         <div className="dbg-tests">

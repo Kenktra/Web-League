@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { GameEngine, type UiEvent } from './engine/core/Engine';
 import type { ArenaId, CarConfig, HudState, MatchResult, Settings } from './engine/game/types';
+import { DEFAULT_BINDS } from './engine/game/types';
 import { DEFAULT_ARENA, DEFAULT_CAR, ARENA_THEMES } from './data/cars';
 import { MainMenu } from './ui/Menu';
 import { Garage } from './ui/Garage';
@@ -23,9 +24,18 @@ const DEFAULT_SETTINGS: Settings = {
   invertPitch: false,
   volume: 0.7,
   sensitivity: 1,
+  deadzone: 0.12,
+  steerCurve: 1.2,
+  airSensitivity: 1,
+  binds: DEFAULT_BINDS,
   scoreLimit: 5,
   duration: 300,
 };
+
+/** Older saves do not have the input fields: merge them in. */
+function normalizeSettings(saved?: Partial<Settings>): Settings {
+  return { ...DEFAULT_SETTINGS, ...saved, binds: { ...DEFAULT_BINDS, ...saved?.binds } };
+}
 
 const INITIAL_HUD: HudState = {
   phase: 'countdown',
@@ -73,7 +83,7 @@ export default function App() {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<GameEngine | null>(null);
   const saved = useRef<SaveData>(loadSave());
-  const [settings, setSettings] = useState<Settings>({ ...DEFAULT_SETTINGS, ...saved.current.settings });
+  const [settings, setSettings] = useState<Settings>(normalizeSettings(saved.current.settings));
   const [car, setCar] = useState<CarConfig>(saved.current.car ?? DEFAULT_CAR);
   const [arena, setArena] = useState<ArenaId>(saved.current.arena ?? DEFAULT_ARENA);
   const [difficulty, setDifficulty] = useState<'rookie' | 'pro' | 'legend'>(saved.current.difficulty ?? 'pro');

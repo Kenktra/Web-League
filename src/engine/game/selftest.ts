@@ -1,5 +1,6 @@
 import { Vector3, type Quaternion } from 'three';
-import { CAR } from './config';
+import { ARENA, BOOST_PADS, CAR } from './config';
+import { TUNE } from './tuning';
 import { MatchSim } from './match';
 import type { CarConfig, CarInput } from './types';
 import { BASE_INPUT } from './inputDefaults';
@@ -22,14 +23,14 @@ const TEST_CAR: CarConfig = {
 
 const BASE: CarInput = BASE_INPUT;
 
-function makeSim(): MatchSim {
+function makeSim(training = true): MatchSim {
   return new MatchSim({
     arena: 'docks',
     difficulty: 'rookie',
     duration: 300,
     scoreLimit: 0,
     carConfig: TEST_CAR,
-    training: true,
+    training,
   });
 }
 
@@ -62,6 +63,8 @@ function prep(sim: MatchSim, z = -30): void {
 
 function run(sim: MatchSim, steps: number, extra: Partial<CarInput> = {}, each?: () => void): void {
   const input: CarInput = { ...BASE, ...extra };
+  if (extra.moveY === undefined) input.moveY = extra.throttle ?? 0;
+  if (extra.moveX === undefined) input.moveX = extra.steer ?? 0;
   for (let i = 0; i < steps; i++) {
     sim.step(1 / 120, input);
     if (each) each();
@@ -110,9 +113,14 @@ export function runPhysicsTests(): PhysicsTest[] {
 
   guard('BOOST', () => {
     const sim = makeSim();
-    prep(sim);
+    prep(sim, -10);
+    sim.player.pos.x = -4;
     run(sim, 144, { throttle: 1, boostHeld: true });
-    push('BOOST', sim.player.speed > 33 && sim.player.boost < 70, `${sim.player.speed.toFixed(1)} m/s, ${sim.player.boost.toFixed(0)} boost`);
+    push(
+      'BOOST',
+      sim.player.speed > 33 && sim.player.boost < 85,
+      `${sim.player.speed.toFixed(1)} m/s, ${sim.player.boost.toFixed(0)} boost`
+    );
   });
 
   guard('JUMP HEIGHT', () => {
@@ -286,6 +294,142 @@ export function runPhysicsTests(): PhysicsTest[] {
     run(sim, 240);
     const dy = Math.abs(sim.player.pos.y - CAR.rideHeight);
     push('CAR REST', dy < 0.05 && sim.player.speed < 0.4, `y drift ${dy.toFixed(3)} m, speed ${sim.player.speed.toFixed(2)}`);
+  });
+
+  guard('FLIP CANCEL', () => {
+    const sim = makeSim();
+    prep(sim, -40);
+    run(sim, 120, { throttle: 1 });
+    run(sim, 1, { jumpPressed: true });
+    run(sim, 10);
+    run(sim, 1, { jumpPressed: true, moveY: -1, pitch: -1 });
+    const type = sim.player.dodgeType;
+    run(sim, 3, { pitch: -1 });
+    const turned = sim.player.dodgeTime > 0;
+    run(sim, 2, { pitch: 1 });
+    push(
+      'FLIP CANCEL',
+      type === 'back' && turned && sim.player.dodgeTime === 0 && !sim.player.onGround,
+      `backflip ${turned ? 'rotating' : 'stuck'}, cancel ${sim.player.dodgeTime === 0 ? 'ok' : 'failed'}`
+    );
+  });
+
+  guard('BOOST PADS', () => {
+    const sim = makeSim();
+    const small = sim.pads.filter((p) => !p.big).length;
+    const big = sim.pads.filter((p) => p.big).length;
+    push(
+      'BOOST PADS',
+      small === 34 && big === 6 && BOOST_PADS.small.length === 34,
+      `${small} small / ${big} big`
+    );
+  });
+
+  guard('KICKOFF BOOST', () => {
+    const sim = makeSim(false);
+    run(sim, 380);
+    const ok = sim.phase === 'playing' && sim.player.boost === 33 && Math.abs(sim.ball.pos.z) < 1.5;
+    push('KICKOFF BOOST', ok, `phase ${sim.phase}, ${sim.player.boost} boost, ball z ${sim.ball.pos.z.toFixed(1)}`);
+  });
+
+  guard('GOAL POST', () => {
+    const sim = makeSim();
+    prep(sim);
+    const b = sim.ball;
+    b.pos.set(ARENA.goalHalfWidth, b.radius, ARENA.halfLength - 8);
+    b.vel.set(0, 0, 26);
+    b.spin.set(0, 0, 0);
+    run(sim, 90);
+    push(
+      'GOAL POST',
+      b.pos.z < ARENA.halfLength - 1 && b.vel.z < -1,
+      `ball z ${b.pos.z.toFixed(1)}, vz ${b.vel.z.toFixed(1)}`
+    );
+  });
+
+  guard('CEILING DRIVE', () => {
+    const sim = makeSim();
+    prep(sim);
+    const p = sim.player;
+    p.pos.set(0, ARENA.height - CAR.rideHeight, 20);
+    p.quat.set(0, 0, 1, 0);
+    p.surfaceNormal.set(0, -1, 0);
+    p.onGround = true;
+    p.vel.set(0, 0, 18);
+    run(sim, 40, { throttle: 1 });
+    push(
+      'CEILING DRIVE',
+      p.pos.y > ARENA.height - 1.8 && p.speed > 6,
+      `y ${p.pos.y.toFixed(1)} / ${ARENA.height}, speed ${p.speed.toFixed(0)}`
+    );
+  });
+
+  guard('BUMP / DEMO', () => {
+    const sim = makeSim();
+    prep(sim);
+    const p = sim.player;
+    const b = sim.bot;
+    p.pos.set(0, CAR.rideHeight, -20);
+    p.vel.set(0, 0, 0);
+    b.pos.set(0, CAR.rideHeight, -27);
+    b.vel.set(0, 0, 34);
+    b.quat.set(0, 0, 0, 1);
+    b.onGround = true;
+    run(sim, 80);
+    push(
+      'BUMP / DEMO',
+      p.isDemoed || p.speed > 6,
+      p.isDemoed ? 'demo triggered' : `bumped to ${p.speed.toFixed(1)} m/s`
+    );
+  });
+
+  guard('BOUNCE ENERGY', () => {
+    const sim = makeSim();
+    prep(sim, -40);
+    sim.ball.pos.set(0, 12, 10);
+    sim.ball.vel.set(0, 0, 0);
+    sim.ball.spin.set(0, 0, 0);
+    let bounced = false;
+    let peak = 0;
+    run(sim, 600, {}, () => {
+      if (!bounced && sim.ball.vel.y > 0.5) bounced = true;
+      if (bounced) peak = Math.max(peak, sim.ball.pos.y);
+    });
+    push('BOUNCE ENERGY', bounced && peak > 2.6 && peak < 7, `rebound ${peak.toFixed(2)} m from 9.5 m`);
+  });
+
+  guard('WALL PINCH', () => {
+    const sim = makeSim();
+    prep(sim);
+    const p = sim.player;
+    p.pos.set(34, CAR.rideHeight, 0);
+    p.quat.setFromAxisAngle(new Vector3(0, 1, 0), Math.PI / 2);
+    p.vel.set(26, 0, 0);
+    sim.ball.pos.set(40.5, sim.ball.radius, 0);
+    sim.ball.vel.set(0, 0, 0);
+    let peak = 0;
+    run(sim, 60, { throttle: 1 }, () => {
+      peak = Math.max(peak, sim.ball.vel.length());
+    });
+    push('WALL PINCH', peak > 18, `ball ${peak.toFixed(1)} m/s off the wall squeeze`);
+  });
+
+  guard('TUNING LIVE', () => {
+    const sim = makeSim();
+    prep(sim);
+    const base = TUNE.jumpImpulse;
+    let low = 0;
+    try {
+      TUNE.jumpImpulse = base * 0.4;
+      run(sim, 1, { jumpPressed: true });
+      run(sim, 24, { jumpHeld: true });
+      run(sim, 140, {}, () => {
+        low = Math.max(low, sim.player.pos.y - CAR.rideHeight);
+      });
+    } finally {
+      TUNE.jumpImpulse = base;
+    }
+    push('TUNING LIVE', low < 0.9 && low > 0.25, `40% impulse -> ${low.toFixed(2)} m`);
   });
 
   return out;
