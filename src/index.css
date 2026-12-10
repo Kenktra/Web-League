@@ -1189,7 +1189,7 @@ input[type='range']::-moz-range-thumb {
   from { opacity: 0; }
 }
 .pause-card {
-  width: min(520px, 94vw);
+  width: min(520px, 100%);
   padding: 30px;
   text-align: center;
 }
@@ -1229,7 +1229,7 @@ input[type='range']::-moz-range-thumb {
     linear-gradient(180deg, rgba(6, 3, 6, 0.9), rgba(2, 5, 9, 0.97));
 }
 .result-card {
-  width: min(860px, 94vw);
+  width: min(860px, 100%);
   animation: rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 .result-hero {
@@ -1625,4 +1625,70 @@ input[type='range']::-moz-range-thumb {
   .paint-panel .swatches {
     grid-template-columns: repeat(7, 1fr);
   }
+}
+
+/* ------------------------------------------------------------- scoreboard */
+.scoreboard {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(620px, 92vw);
+  background: linear-gradient(180deg, rgba(6, 14, 20, 0.96), rgba(3, 8, 12, 0.98));
+  border: 1px solid var(--line-strong);
+  clip-path: polygon(16px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%, 0 16px);
+  padding: 18px 22px 14px;
+  z-index: 24;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+}
+.sb-head,
+.sb-foot {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.2em;
+  color: var(--muted-2);
+}
+.sb-head {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 8px;
+}
+.sb-foot {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.sb-row {
+  display: grid;
+  grid-template-columns: 1.6fr repeat(5, 1fr);
+  align-items: center;
+  padding: 7px 0;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--white);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+.sb-row span:not(:first-child) {
+  text-align: right;
+}
+.sb-labels {
+  font-size: 8px;
+  letter-spacing: 0.16em;
+  color: var(--muted-2);
+  border-bottom: 1px solid var(--line);
+}
+.sb-row b {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 800;
+  font-size: 20px;
+  letter-spacing: 0.02em;
+}
+.sb-row.blue b {
+  color: var(--cyan);
+}
+.sb-row.orange b {
+  color: var(--orange);
 }

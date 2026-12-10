@@ -58,6 +58,29 @@ function BoostRing({ value, boosting }: { value: number; boosting: boolean }) {
 export const Hud = memo(function Hud({ hud, countdown, goal, onPause }: HudProps) {
   const [flash, setFlash] = useState(0);
   const [feed, setFeed] = useState<Array<{ id: number; text: string; tone: string }>>([]);
+  const [board, setBoard] = useState(false);
+
+  // Hold TAB for the full scoreboard.
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.code === 'Tab') {
+        e.preventDefault();
+        setBoard(true);
+      }
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.code === 'Tab') {
+        e.preventDefault();
+        setBoard(false);
+      }
+    };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+    };
+  }, []);
 
   useEffect(() => {
     if (!countdown) return;
@@ -128,7 +151,7 @@ export const Hud = memo(function Hud({ hud, countdown, goal, onPause }: HudProps
       </div>
 
       <div className="hud-right">
-        <BoostRing value={boost} boosting={hud.playerBoost > 0 && hud.phase === 'playing' && speed > 0 && hud.playerBoost < 100} />
+        <BoostRing value={boost} boosting={hud.playerBoosting} />
       </div>
 
       <div className="hint">
@@ -138,7 +161,40 @@ export const Hud = memo(function Hud({ hud, countdown, goal, onPause }: HudProps
         <span className="kbd">SHIFT</span> BOOST
         <span className="kbd">CTRL</span> DRIFT
         <span className="kbd">C</span> BALL CAM
+        <span className="kbd">TAB</span> SCOREBOARD
       </div>
+
+      {board && (
+        <div className="scoreboard">
+          <div className="sb-head">
+            <span>PHONK LEAGUE</span>
+            <span>SCOREBOARD // HOLD TAB</span>
+          </div>
+          <div className="sb-row sb-labels">
+            <span>TEAM</span><span>GOALS</span><span>SHOTS</span><span>SAVES</span><span>TOUCHES</span><span>TOP</span>
+          </div>
+          <div className="sb-row blue">
+            <b>BLUE</b>
+            <span>{hud.blueStats.goals}</span>
+            <span>{hud.blueStats.shots}</span>
+            <span>{hud.blueStats.saves}</span>
+            <span>{hud.blueStats.touches}</span>
+            <span>{hud.blueStats.topSpeed}</span>
+          </div>
+          <div className="sb-row orange">
+            <b>ORANGE</b>
+            <span>{hud.orangeStats.goals}</span>
+            <span>{hud.orangeStats.shots}</span>
+            <span>{hud.orangeStats.saves}</span>
+            <span>{hud.orangeStats.touches}</span>
+            <span>{hud.orangeStats.topSpeed}</span>
+          </div>
+          <div className="sb-foot">
+            <span>{fmt(hud.timeLeft)}</span>
+            <span>{hud.overtime ? 'GOLDEN GOAL' : 'REGULATION'}</span>
+          </div>
+        </div>
+      )}
 
       {countdown && (
         <div className={`countdown ${countdown.value === 'GO' ? 'go' : ''}`} key={countdown.key}>

@@ -61,6 +61,7 @@ const CLOCK_FMT = (s: number): string => {
 };
 
 const MENU_CENTER = new THREE.Vector3(0, 1.2, 0);
+const ZERO_STATS = { goals: 0, shots: 0, saves: 0, touches: 0, topSpeed: 0 };
 
 export class GameEngine {
   readonly audio = new GameAudio();
@@ -209,6 +210,9 @@ export class GameEngine {
       playerSpeed: 0,
       ballSpeed: 0,
       supersonic: false,
+      playerBoosting: false,
+      blueStats: ZERO_STATS,
+      orangeStats: ZERO_STATS,
       ballCam: this.settings.ballCam,
       boost: 0,
       countdown: 0,
@@ -426,6 +430,7 @@ export class GameEngine {
   updateSettings(settings: Settings): void {
     const qualityChanged = settings.quality !== this.settings.quality;
     const shadowsChanged = settings.shadows !== this.settings.shadows;
+    const bloomChanged = settings.bloom !== this.settings.bloom;
     this.settings = settings;
     this.renderer.shadowMap.enabled = settings.shadows;
     this.sun.castShadow = settings.shadows;
@@ -440,9 +445,11 @@ export class GameEngine {
       this.scene.add(this.stadium.root);
       this.rainbow = 0;
       this.setupBloom();
-    } else if (shadowsChanged) {
-      this.sun.shadow.map?.dispose();
-      this.sun.shadow.map = null;
+    } else if (shadowsChanged || bloomChanged) {
+      if (shadowsChanged) {
+        this.sun.shadow.map?.dispose();
+        this.sun.shadow.map = null;
+      }
       this.setupBloom();
     }
     if (this.audio.ready) this.audio.setVolume(settings.volume);
@@ -602,6 +609,9 @@ export class GameEngine {
         playerSpeed: 0,
         ballSpeed: 0,
         supersonic: false,
+        playerBoosting: false,
+        blueStats: ZERO_STATS,
+        orangeStats: ZERO_STATS,
         ballCam: this.settings.ballCam,
         countdown: 0,
         overtime: false,
@@ -620,6 +630,21 @@ export class GameEngine {
         playerSpeed: p.speed * 3.6 * 1.55,
         ballSpeed: ballSpeedKmh(match.ball),
         supersonic: p.supersonic,
+        playerBoosting: p.boosting,
+        blueStats: {
+          goals: match.player.stat.goals,
+          shots: match.player.stat.shots,
+          saves: match.player.stat.saves,
+          touches: match.player.stat.touches,
+          topSpeed: Math.round(match.player.stat.topSpeed * 3.6 * 1.55),
+        },
+        orangeStats: {
+          goals: match.bot.stat.goals,
+          shots: match.bot.stat.shots,
+          saves: match.bot.stat.saves,
+          touches: match.bot.stat.touches,
+          topSpeed: Math.round(match.bot.stat.topSpeed * 3.6 * 1.55),
+        },
         ballCam: this.cameraRig.ballCam,
         boost: p.boost,
         countdown: Math.max(0, Math.ceil(match.countdown)),

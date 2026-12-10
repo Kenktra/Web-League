@@ -142,6 +142,14 @@ export interface BoostPad {
   timer: number;
 }
 
+export interface TeamStats {
+  goals: number;
+  shots: number;
+  saves: number;
+  touches: number;
+  topSpeed: number;
+}
+
 export interface HudState {
   phase: MatchPhase;
   timeLeft: number;
@@ -151,6 +159,9 @@ export interface HudState {
   playerSpeed: number;
   ballSpeed: number;
   supersonic: boolean;
+  playerBoosting: boolean;
+  blueStats: TeamStats;
+  orangeStats: TeamStats;
   ballCam: boolean;
   boost: number;
   countdown: number;
