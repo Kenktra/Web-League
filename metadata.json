@@ -1,6 +1,0 @@
-{
-  "name": "ROCKET WEB — Pro Training Simulator",
-  "description": "Complete 3D Rocket League Web Training Simulator featuring realistic car and ball physics, Free Play, Mechanics Academy, Aerial/Wall/Dribble/Recovery/Shot Training, Custom Training Pack Editor, Replay Analysis, Garage, and Telemetry.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}

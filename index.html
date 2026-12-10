@@ -1,20 +1,77 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ROCKET WEB — Pro Training Simulator</title>
-    <meta name="description" content="Complete 3D Rocket League Web Training Simulator featuring realistic car and ball physics, Free Play, Mechanics Academy, Aerial/Wall/Dribble/Recovery/Shot Training, Custom Training Pack Editor, Replay Analysis, Garage, and Telemetry." />
-    <meta property="og:title" content="ROCKET WEB — Pro Training Simulator" />
-    <meta property="og:description" content="Complete 3D Rocket League Web Training Simulator featuring realistic car and ball physics, Free Play, Mechanics Academy, Aerial/Wall/Dribble/Recovery/Shot Training, Custom Training Pack Editor, Replay Analysis, Garage, and Telemetry." />
-    <meta property="og:type" content="website" />
-    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#05070b" />
+    <meta
+      name="description"
+      content="PHONK LEAGUE — a neon 3D car-soccer game. Drive, jump, boost and score in the browser."
+    />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,700&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,700;1,800;1,900&family=Chakra+Petch:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Rajdhani:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <title>PHONK LEAGUE — Turbo Car Soccer</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #05070b;
+        color: #e9f4ff;
+        font-family: 'Rajdhani', system-ui, sans-serif;
+        overflow: hidden;
+      }
+      #boot {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        background:
+          radial-gradient(circle at 50% 45%, rgba(0, 229, 255, 0.12), transparent 55%),
+          #05070b;
+        z-index: 50;
+      }
+      #boot .mark {
+        font-family: 'Barlow Condensed', sans-serif;
+        font-style: italic;
+        font-weight: 900;
+        letter-spacing: 0.04em;
+        font-size: 44px;
+        color: #e9f4ff;
+        text-shadow: 0 0 28px rgba(0, 229, 255, 0.4);
+      }
+      #boot .bar {
+        margin-top: 14px;
+        width: 200px;
+        height: 3px;
+        background: #12202c;
+        overflow: hidden;
+      }
+      #boot .bar i {
+        display: block;
+        height: 100%;
+        width: 40%;
+        background: #00e5ff;
+        animation: bootslide 1.1s ease-in-out infinite;
+      }
+      @keyframes bootslide {
+        0% { transform: translateX(-110%); }
+        100% { transform: translateX(280%); }
+      }
+    </style>
   </head>
-  <body class="bg-slate-950 text-slate-100 antialiased selection:bg-amber-500 selection:text-slate-950 overflow-hidden" data-state="title">
+  <body>
     <div id="root"></div>
+    <div id="boot">
+      <div>
+        <div class="mark">PHONK LEAGUE</div>
+        <div class="bar"><i></i></div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

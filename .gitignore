@@ -9,3 +9,5 @@ coverage/
 -e 
 .aistudio/
 .playwright-cli/
+
+shots/
