@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
-import { ARENA, BALL, CAR } from './config';
+import { ARENA } from './config';
+import { TUNE } from './tuning';
 import type { BallState, CarInput, CarState } from './types';
 
 export interface BotBrain {
@@ -76,7 +77,7 @@ export function botInput(
     _pred
       .copy(ball.pos)
       .addScaledVector(ball.vel, lead)
-      .addScaledVector(new Vector3(0, -1, 0), BALL.gravity * 0.5 * lead * lead);
+      .addScaledVector(new Vector3(0, -1, 0), TUNE.ballGravity * 0.5 * lead * lead);
     _pred.y = Math.max(_pred.y, ball.radius);
     _pred.x = Math.max(-ARENA.halfWidth + 3, Math.min(ARENA.halfWidth - 3, _pred.x));
     _pred.z = Math.max(-ARENA.halfLength + 2, Math.min(ARENA.halfLength - 2, _pred.z));
@@ -218,4 +219,4 @@ export function botInput(
   };
 }
 
-export const BOT_DRIVE_LIMIT = CAR.maxDriveSpeed;
+

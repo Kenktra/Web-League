@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ARENA, CAR } from '../game/config';
+import { TUNE } from '../game/tuning';
 import { arenaClearance, arenaNormal } from '../game/arena';
 import type { CarState, Settings } from '../game/types';
 
@@ -73,7 +74,7 @@ export class CameraRig {
     this.mode = 'chase';
     this.shakeEnabled = settings.cameraShake > 0;
     const speed = car.speed;
-    const speed01 = Math.min(1, speed / 38);
+    const speed01 = Math.min(1, speed / TUNE.maxBoostSpeed);
 
     // Smoothly blend between the car frame and the ball frame.
     const blendTarget = this.ballCam ? 1 : 0;

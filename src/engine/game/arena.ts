@@ -22,9 +22,11 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
 export function sdfArena(x: number, y: number, z: number): number {
   const ax = Math.abs(x);
   // Smooth funnel into the two goal mouths so posts never produce a sharp step.
+  // Keep the mouth almost full width so the ball reaches the posts and the
+  // bar; only the last 0.7 m rounds off.
   const goalGate =
-    (1 - smoothstep(ARENA.goalHalfWidth - 2.2, ARENA.goalHalfWidth, ax)) *
-    (1 - smoothstep(ARENA.goalHeight - 1.8, ARENA.goalHeight, y));
+    (1 - smoothstep(ARENA.goalHalfWidth - 0.7, ARENA.goalHalfWidth, ax)) *
+    (1 - smoothstep(ARENA.goalHeight - 0.7, ARENA.goalHeight, y));
   const hz = INNER_Z + ARENA.goalDepth * goalGate;
 
   const qx = ax - INNER_X;

@@ -6,6 +6,8 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { GameAudio } from '../audio/sound';
 import { ARENA_THEMES, CAR_PRESETS } from '../../data/cars';
 import { ARENA, BALL, CAR, KICKOFF, PHYS } from '../game/config';
+import { TUNE } from '../game/tuning';
+import { createPadField, type PadField } from '../render/pads';
 import { createCar } from '../game/car';
 import { ballSpeedKmh } from '../game/ball';
 import { MatchSim, type MatchEvent } from '../game/match';
@@ -79,6 +81,7 @@ export class GameEngine {
   private ballVisual: BallVisual | null = null;
   private playerVisual: CarVisual;
   private botVisual: CarVisual | null = null;
+  private padField: PadField | null = null;
   private showroomCar: CarState;
   private ballState = { pos: new THREE.Vector3(4.2, BALL.radius, 3.4), rotation: new THREE.Quaternion() };
   private ballGroup = new THREE.Group();
@@ -318,6 +321,9 @@ export class GameEngine {
     this.ballGroup.visible = false;
     this.playerVisual.root.visible = true;
     this.createBotVisual(config.carConfig);
+    this.padField?.dispose();
+    this.padField = createPadField(this.match.pads);
+    this.scene.add(this.padField.root);
     this.fx.reset();
     this.accumulator = 0;
     this.last = performance.now();
@@ -332,6 +338,11 @@ export class GameEngine {
   private snapshotInterpolation(): void {
     const m = this.match;
     if (!m) return;
+    // A teleport (kickoff, goal reset, demo respawn) must not smear the frame.
+    if (this.prevPlayerPos.distanceToSquared(m.player.pos) > 36 || this.prevBallPos.distanceToSquared(m.ball.pos) > 144) {
+      this.snapInterpolation();
+      return;
+    }
     this.prevPlayerPos.copy(m.player.pos);
     this.prevPlayerQuat.copy(m.player.quat);
     this.prevBotPos.copy(m.bot.pos);
@@ -817,13 +828,15 @@ export class GameEngine {
           this.fx.tireSmoke(p.pos, p.speed);
         }
         this.fx.ballTrail(this.match.ball.pos, this.match.ball.vel.length());
-        this.audio.engine(Math.min(1, p.speed / 40), p.boosting, p.onGround);
+        this.audio.engine(Math.min(1, p.speed / TUNE.maxBoostSpeed), p.boosting, p.onGround);
         this.audio.screech(p.powerslide && p.onGround ? Math.min(1, p.speed / 16) : 0);
         const ball = this.match.ball;
         this.audio.ballRoll(Math.min(1, ball.vel.length() / 35), ball.pos.y < ball.radius + 1.2);
         this.audio.crowd(this.match.phase === 'goal' ? 1 : 0.55);
       } else {
         this.audio.engine(0, false, true);
+        this.audio.screech(0);
+        this.audio.ballRoll(0, false);
       }
 
       if (this.goalCamTimer > 0 && this.goalCamTeam) {
@@ -835,6 +848,8 @@ export class GameEngine {
       }
     } else {
       this.audio.engine(0, false, true);
+      this.audio.screech(0);
+      this.audio.ballRoll(0, false);
       this.audio.crowd(this.view === 'garage' ? 0.1 : 0.22);
       this.showroomCar.wheelSpin += dt * 0.4;
       if (this.view === 'garage') {
@@ -854,6 +869,10 @@ export class GameEngine {
     }
 
     this.syncVisuals(dt);
+    if (this.padField) {
+      this.padField.root.visible = this.view === 'match';
+      this.padField.update(this.match?.pads ?? [], this.elapsed);
+    }
     this.fx.update(dt, this.elapsed);
     this.stadium.update(this.elapsed, dt, this.match?.ball.pos ?? this.showroomCar.pos);
     this.hudTimer += dt;
@@ -931,6 +950,7 @@ export class GameEngine {
     this.audio.dispose();
     this.playerVisual.dispose();
     this.botVisual?.dispose();
+    this.padField?.dispose();
     this.ballVisual?.dispose();
     this.stadium.dispose();
     this.fx.dispose();

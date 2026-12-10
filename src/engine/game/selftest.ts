@@ -263,6 +263,23 @@ export function runPhysicsTests(): PhysicsTest[] {
     push('ROOF DRIBBLE', above > 1.6 && drop < 1.2, `ball ${above.toFixed(2)} m over the car, drift ${drop.toFixed(2)} m`);
   });
 
+  guard('DRIBBLE CARRY', () => {
+    const sim = makeSim();
+    prep(sim, -30);
+    const p = sim.player;
+    p.vel.set(0, 0, 12);
+    sim.ball.pos.set(0, p.pos.y + CAR.halfHeight + sim.ball.radius + 0.05, p.pos.z);
+    sim.ball.vel.set(0, 0, 12);
+    run(sim, 36, { throttle: 1 });
+    const dy = sim.ball.pos.y - p.pos.y;
+    const dz = Math.abs(sim.ball.pos.z - p.pos.z);
+    push(
+      'DRIBBLE CARRY',
+      dy > 1.4 && dz < 3.2 && p.speed > 9,
+      `ball ${dy.toFixed(2)} m up, ${dz.toFixed(2)} m apart at ${p.speed.toFixed(0)} m/s`
+    );
+  });
+
   guard('BALL REST', () => {
     const sim = makeSim();
     prep(sim, -40);
@@ -302,11 +319,13 @@ export function runPhysicsTests(): PhysicsTest[] {
     run(sim, 120, { throttle: 1 });
     run(sim, 1, { jumpPressed: true });
     run(sim, 10);
-    run(sim, 1, { jumpPressed: true, moveY: -1, pitch: -1 });
+    run(sim, 1, { jumpPressed: true, moveY: -1 });
     const type = sim.player.dodgeType;
-    run(sim, 3, { pitch: -1 });
+    run(sim, 3, {});
     const turned = sim.player.dodgeTime > 0;
-    run(sim, 2, { pitch: 1 });
+    // moveY is the raw stick: pitch is inverted here on purpose, as the
+    // invert-air-pitch setting does, and must not affect the cancel.
+    run(sim, 2, { moveY: 1, pitch: -1 });
     push(
       'FLIP CANCEL',
       type === 'back' && turned && sim.player.dodgeTime === 0 && !sim.player.onGround,
@@ -336,14 +355,18 @@ export function runPhysicsTests(): PhysicsTest[] {
     const sim = makeSim();
     prep(sim);
     const b = sim.ball;
-    b.pos.set(ARENA.goalHalfWidth, b.radius, ARENA.halfLength - 8);
+    b.pos.set(ARENA.goalHalfWidth - 0.5, b.radius, ARENA.halfLength - 8);
     b.vel.set(0, 0, 26);
     b.spin.set(0, 0, 0);
-    run(sim, 90);
+    let post = false;
+    for (let i = 0; i < 90; i++) {
+      sim.step(1 / 120, BASE);
+      if (sim.events.some((e) => e.kind === 'ballBounce' && e.surface === 'post')) post = true;
+    }
     push(
       'GOAL POST',
-      b.pos.z < ARENA.halfLength - 1 && b.vel.z < -1,
-      `ball z ${b.pos.z.toFixed(1)}, vz ${b.vel.z.toFixed(1)}`
+      post && b.vel.z < -0.5,
+      `${post ? 'post hit' : 'no post'}, z ${b.pos.z.toFixed(1)}, vz ${b.vel.z.toFixed(1)}`
     );
   });
 

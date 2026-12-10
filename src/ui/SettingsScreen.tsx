@@ -192,20 +192,20 @@ export function SettingsScreen({ settings, onChange, onBack, onDefaults }: Setti
   );
 }
 
-export function HowToScreen({ onBack }: { onBack: () => void }) {
+export function HowToScreen({ onBack, binds }: { onBack: () => void; binds: KeyBinds }) {
   const keys: Array<[string, string[]]> = [
     ['Accelerate', ['W', '↑']],
     ['Reverse / brake', ['S', '↓']],
     ['Steer', ['A', 'D']],
-    ['Jump', ['SPACE']],
-    ['Double jump / flip', ['SPACE ×2']],
-    ['Boost', ['SHIFT']],
-    ['Drift / powerslide', ['CTRL']],
-    ['Air roll', ['Q', 'E']],
+    ['Jump', [keyLabel(binds.jump)]],
+    ['Double jump / flip', [`${keyLabel(binds.jump)} ×2`]],
+    ['Boost', [keyLabel(binds.boost)]],
+    ['Drift / powerslide', [keyLabel(binds.drift)]],
+    ['Air roll', [keyLabel(binds.airLeft), keyLabel(binds.airRight)]],
     ['Air roll (pad)', ['RS']],
     ['Air pitch', ['W', 'S', 'LS']],
-    ['Ball camera', ['C']],
-    ['Reset position', ['R']],
+    ['Ball camera', [keyLabel(binds.ballCam)]],
+    ['Reset position', [keyLabel(binds.reset)]],
     ['Pause', ['ESC']],
   ];
   return (
@@ -262,7 +262,7 @@ export function HowToScreen({ onBack }: { onBack: () => void }) {
           </div>
         </div>
         <div className="settings-foot">
-          <div className="mono" style={{ alignSelf: 'center' }}>GAMEPAD: RT BOOST · LT BRAKE · A JUMP · B BOOST · Y BALL CAM</div>
+          <div className="mono" style={{ alignSelf: 'center' }}>GAMEPAD: A JUMP · B BOOST · X DRIFT · Y BALL CAM · RS AIR ROLL</div>
           <button className="btn primary" onClick={onBack}>GOT IT ▸</button>
         </div>
       </div>

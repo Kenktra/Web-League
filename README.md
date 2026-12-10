@@ -64,7 +64,7 @@ Les réglages exposent la zone morte, la courbe de stick, la sensibilité aérie
 
 ## Entraînement et laboratoire physique
 
-Le menu `TRAINING` lance l'arène sans bot ni chrono : le ballon revient au centre après chaque but et la touche `R` recentre voiture et ballon. Le panneau `PHYSICS LAB` s'ouvre automatiquement (touche `F3`) : vitesse, boost, état sol/mur/air, sauts, flip, dodge, vitesse angulaire, contacts des quatre roues, ballon, et un banc de tests déterministes (`RUN TESTS`, 24 vérifications : accélération, freinage, boost, sauts, flip, speed flip, flip cancel, powerslide, air roll, flip reset, impact, dribble sur le toit, repos du ballon et de la voiture, montée au mur et au plafond, poteau, bump/démo, énergie de rebond, pinch, kickoff, pads, réglage live).
+Le menu `TRAINING` lance l'arène sans bot ni chrono : le ballon revient au centre après chaque but et la touche `R` recentre voiture et ballon. Le panneau `PHYSICS LAB` s'ouvre automatiquement (touche `F3`) : vitesse, boost, état sol/mur/air, sauts, flip, dodge, vitesse angulaire, contacts des quatre roues, ballon, et un banc de tests déterministes (`RUN TESTS`, 25 vérifications : accélération, freinage, boost, sauts, flip, speed flip, flip cancel, powerslide, air roll, flip reset, impact, dribble sur le toit, repos du ballon et de la voiture, montée au mur et au plafond, poteau, bump/démo, énergie de rebond, pinch, kickoff, pads, dribble lancé, réglage live).
 
 Le panneau `TUNING` agit en direct sur dix paramètres (vitesses, accélérations, saut, flip, grip, rebonds) et affiche la valeur de référence Rocket League ramenée à l'échelle de l'arène. Les valeurs sont conservées dans le navigateur.
 

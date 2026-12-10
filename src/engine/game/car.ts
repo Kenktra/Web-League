@@ -293,7 +293,8 @@ function maybeCancelFlip(car: CarState, input: CarInput, events: CarEvent[]): vo
   if (!sign || car.dodgeTotal <= 0) return;
   const progress = 1 - car.dodgeTime / car.dodgeTotal;
   if (progress < 0.06 || progress > 0.92) return;
-  if (input.pitch * sign >= -0.45) return;
+  // Raw stick direction: invertPitch must never change the cancel input.
+  if (input.moveY * sign >= -0.45) return;
   car.dodgeTime = 0;
   car.dodgeSpinRate = 0;
   car.dodgeType = 'none';

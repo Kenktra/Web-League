@@ -342,7 +342,7 @@ export default function App() {
             onDefaults={() => setSettings({ ...DEFAULT_SETTINGS })}
           />
         )}
-        {screen === 'howto' && <HowToScreen onBack={() => setScreen('menu')} />}
+        {screen === 'howto' && <HowToScreen binds={settings.binds} onBack={() => setScreen('menu')} />}
       </div>
 
       {(screen === 'playing' || screen === 'paused') && (
