@@ -216,10 +216,6 @@ function boardTexture(theme: ArenaTheme): THREE.CanvasTexture {
   ctx.fillStyle = '#05080c';
   ctx.fillRect(0, 0, w, h);
   const words = ['PHONK LEAGUE', 'NITRO', 'TURBO', 'BOOST 100', 'DRIFT KING', 'NEON DOCKS'];
-  // The board band is swept inward: mirror the art so it reads correctly.
-  ctx.save();
-  ctx.translate(w, 0);
-  ctx.scale(-1, 1);
   ctx.font = 'italic 900 62px "Barlow Condensed", sans-serif';
   ctx.textBaseline = 'middle';
   for (let i = 0; i < 8; i++) {
@@ -233,7 +229,6 @@ function boardTexture(theme: ArenaTheme): THREE.CanvasTexture {
     ctx.strokeRect(x + 6, 8, w / 8 - 12, h - 16);
   }
   ctx.globalAlpha = 1;
-  ctx.restore();
   const t = new THREE.CanvasTexture(c);
   t.wrapS = THREE.RepeatWrapping;
   t.repeat.set(1, 1);

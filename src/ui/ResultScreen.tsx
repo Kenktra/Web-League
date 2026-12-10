@@ -51,7 +51,7 @@ export function ResultScreen({
           <button className="btn ghost" onClick={onMenu}>MAIN MENU</button>
         </div>
         <div className="mono" style={{ marginTop: 14 }}>
-          {win ? 'RANK POINTS +18' : 'RANK POINTS -12'} // SEASON 01
+          MATCH COMPLETE // SEASON 01
         </div>
       </div>
     </div>

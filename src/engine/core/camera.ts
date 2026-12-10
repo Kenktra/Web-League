@@ -144,9 +144,11 @@ export class CameraRig {
   goalOrbit(dt: number, ball: THREE.Vector3, focus: THREE.Vector3, team: 'blue' | 'orange'): void {
     this.mode = 'goal';
     this.time += dt;
-    const radius = 17 + Math.sin(this.time * 0.4) * 2;
-    const angle = this.time * 0.35 + (team === 'blue' ? 0 : Math.PI);
-    _desired.set(ball.x + Math.sin(angle) * radius, Math.max(5, ball.y + 4), ball.z + Math.cos(angle) * radius);
+    // Stand inside the field, in front of the goal that was scored, so the
+    // net, the ball and the celebrating car all stay in frame.
+    const side = Math.sign(ball.z) || (team === 'blue' ? -1 : 1);
+    const sway = Math.sin(this.time * 0.45) * 2.4;
+    _desired.set(ball.x * 0.35 + sway, 8.2, side * (ARENA.halfLength - 16));
     const clearance = arenaClearance(_desired);
     if (clearance < 1.5) {
       arenaNormal(_desired, _n);
@@ -162,13 +164,14 @@ export class CameraRig {
 
   /** Menu camera: slow orbit above the field. */
   menuOrbit(dt: number, center: THREE.Vector3, radius = 34, height = 12, lookOffsetX = 0): void {
+    const wasOrbit = this.mode === 'orbit';
     this.mode = 'orbit';
     this.time += dt;
     const a = this.time * 0.09;
-    this.camera.position.lerp(
-      _desired.set(center.x + Math.sin(a) * radius, height + Math.sin(this.time * 0.3) * 0.8, center.z + Math.cos(a) * radius),
-      Math.min(1, dt * 1.5)
-    );
+    _desired.set(center.x + Math.sin(a) * radius, height + Math.sin(this.time * 0.3) * 0.8, center.z + Math.cos(a) * radius);
+    // First frame: snap to the shot instead of flying in from the showroom.
+    if (wasOrbit) this.camera.position.lerp(_desired, Math.min(1, dt * 1.5));
+    else this.camera.position.copy(_desired);
     _tmp.set(center.x + lookOffsetX, center.y + 0.3, center.z);
     _smoothLook.lerp(_tmp, Math.min(1, dt * 2));
     this.camera.lookAt(_smoothLook);

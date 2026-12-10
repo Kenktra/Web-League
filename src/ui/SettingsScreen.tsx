@@ -180,8 +180,8 @@ export function HowToScreen({ onBack }: { onBack: () => void }) {
               harder than a drive and sends the ball flying.
             </p>
             <p className="note">
-              <b style={{ color: '#e9f4ff' }}>WALLS.</b> If you are fast enough you keep your grip up the curved walls
-              and the ceiling. Boost, then steer.
+              <b style={{ color: '#e9f4ff' }}>WALLS.</b> If you are fast enough you keep your grip up the curved
+              walls. Boost, then steer.
             </p>
             <p className="note">
               <b style={{ color: '#e9f4ff' }}>BALL CAM.</b> C toggles between the car frame and the ball frame. Use the
