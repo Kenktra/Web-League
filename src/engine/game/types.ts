@@ -1,0 +1,183 @@
+import type { Vector3, Quaternion } from 'three';
+
+export type Team = 'blue' | 'orange';
+export type CarModelId = 'vortex' | 'specter' | 'titan' | 'nova';
+export type ArenaId = 'docks' | 'sunset' | 'cryo';
+export type FinishId = 'gloss' | 'metal' | 'matte';
+export type QualityTier = 'low' | 'medium' | 'high' | 'ultra';
+export type Screen = 'menu' | 'garage' | 'settings' | 'howto' | 'playing' | 'paused' | 'result';
+export type MatchPhase = 'countdown' | 'playing' | 'goal' | 'ended';
+
+export interface CarConfig {
+  model: CarModelId;
+  primary: string;
+  secondary: string;
+  accent: string;
+  wheel: string;
+  boost: string;
+  finish: FinishId;
+}
+
+export interface ArenaTheme {
+  id: ArenaId;
+  name: string;
+  tagline: string;
+  sky: [string, string];
+  fog: string;
+  fieldBase: string;
+  accentA: string;
+  accentB: string;
+  line: string;
+  wallBase: string;
+  wallAccent: string;
+  standBase: string;
+  sun: string;
+  ambient: string;
+  fogDensity: number;
+  sunIntensity: number;
+  style: 'neon' | 'sunset' | 'cryo';
+}
+
+export interface Settings {
+  quality: QualityTier;
+  bloom: boolean;
+  shadows: boolean;
+  motionBlur: boolean;
+  cameraShake: number; // 0..1
+  fov: number;
+  cameraDistance: number;
+  ballCam: boolean;
+  invertPitch: boolean;
+  volume: number;
+  sensitivity: number;
+  scoreLimit: number;
+  duration: number;
+}
+
+export interface CarInput {
+  throttle: number; // -1..1
+  steer: number; // -1..1
+  pitch: number; // -1..1
+  yaw: number; // -1..1
+  roll: number; // -1..1
+  jumpHeld: boolean;
+  jumpPressed: boolean;
+  boostHeld: boolean;
+  driftHeld: boolean;
+  ballCamPressed: boolean;
+}
+
+export interface CarEvent {
+  type:
+    | 'jump'
+    | 'doubleJump'
+    | 'flip'
+    | 'land'
+    | 'wallHit'
+    | 'ballHit'
+    | 'carHit'
+    | 'supersonic'
+    | 'demo';
+  power: number;
+  position?: Vector3;
+}
+
+export interface CarState {
+  id: string;
+  team: Team;
+  isPlayer: boolean;
+  model: CarModelId;
+  pos: Vector3;
+  vel: Vector3;
+  quat: Quaternion;
+  boost: number;
+  onGround: boolean;
+  surfaceNormal: Vector3;
+  jumpsUsed: number;
+  canFlip: boolean;
+  flipTime: number;
+  flipAxis: Vector3;
+  jumpBuffer: number;
+  wheelSpin: number;
+  steerVisual: number;
+  suspension: number; // -1..1 compression for visuals
+  airSpin: Vector3;
+  groundLock: number;
+  airTime: number;
+  boosting: boolean;
+  drifting: boolean;
+  supersonic: boolean;
+  speed: number;
+  isDemoed: boolean;
+  demoTimer: number;
+  respawnTimer: number;
+  lastHitTime: number;
+  stat: {
+    goals: number;
+    shots: number;
+    saves: number;
+    touches: number;
+    boostUsed: number;
+    topSpeed: number;
+    distance: number;
+  };
+}
+
+export interface BallState {
+  pos: Vector3;
+  vel: Vector3;
+  spin: Vector3;
+  radius: number;
+  lastTouchTeam: Team | null;
+  lastTouchTime: number;
+  lastTouchPower: number;
+  rotation: Quaternion;
+}
+
+export interface BoostPad {
+  x: number;
+  z: number;
+  big: boolean;
+  active: boolean;
+  timer: number;
+}
+
+export interface HudState {
+  phase: MatchPhase;
+  timeLeft: number;
+  blueScore: number;
+  orangeScore: number;
+  playerBoost: number;
+  playerSpeed: number;
+  ballSpeed: number;
+  supersonic: boolean;
+  ballCam: boolean;
+  boost: number;
+  countdown: number;
+  overtime: boolean;
+  lastEvent: string;
+  eventKey: number;
+  carOnGround: boolean;
+  ballIndicator: { x: number; y: number; visible: boolean };
+  touchName: string;
+}
+
+export interface MatchResult {
+  win: boolean;
+  blueScore: number;
+  orangeScore: number;
+  shots: number;
+  saves: number;
+  touches: number;
+  topSpeed: number;
+  boostUsed: number;
+  overtime: boolean;
+}
+
+export interface MatchConfig {
+  arena: ArenaId;
+  difficulty: 'rookie' | 'pro' | 'legend';
+  duration: number;
+  scoreLimit: number;
+  carConfig: CarConfig;
+}
